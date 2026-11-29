@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { IconBook, IconHome, IconKey, IconMap, IconMoon, IconRoute, IconScale, IconSearch, IconSun, Mark } from "@/components/ui/Icons";
+import { IconBook, IconHome, IconKey, IconMap, IconMoon, IconOrbit, IconRoute, IconScale, IconSearch, IconSun, Mark } from "@/components/ui/Icons";
 import { hasKey, useSettings } from "@/lib/client/settings";
 import { PROVIDERS } from "@/lib/core/llm";
 import { toggleTheme } from "@/lib/client/theme";
@@ -10,11 +10,12 @@ import { ui } from "@/lib/client/ui-store";
 import { askStore } from "@/lib/client/ask-store";
 import { explore } from "@/lib/client/explore-store";
 
-// Five destinations: the arena (home), the 13 texts, guided paths, the Veda → Upanishad map, and the AI test.
+// Six destinations: the arena (home), the 13 texts, guided paths, the Wheel (potential tracker), the Veda → Upanishad map, and the AI test.
 const LINKS = [
   { href: "/", label: "Home", icon: IconHome, title: "Home: the arena" },
   { href: "/u", label: "Read", icon: IconBook, title: "Read the 13 Principal Upanishads" },
   { href: "/paths", label: "Paths", icon: IconRoute, title: "Guided reading paths" },
+  { href: "/wheel", label: "Wheel", icon: IconOrbit, title: "The Wheel of Becoming: track, plan and project your potential" },
   { href: "/map", label: "Map", icon: IconMap, title: "Map: Veda → Upanishad → mantra" },
   { href: "/harness", label: "Test an AI", icon: IconScale, title: "Test an AI against the Upanishads" },
 ];
@@ -58,7 +59,7 @@ export function TopNav() {
           {LINKS.map((l) => {
             const on = isOn(path, l.href);
             return (
-              <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} title={l.title}>
+              <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} title={l.title} className="whitespace-nowrap">
                 <l.icon size={15} />
                 {l.label}
               </Link>

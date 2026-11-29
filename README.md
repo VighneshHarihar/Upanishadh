@@ -86,6 +86,16 @@ and an open alignment harness that tests whether an AI model picks the pleasant 
 - **AI chant** for passages without a recording: [Vāgdhenu](https://prathosh.in/vagdhenu/) by Prof. Prathosh A P (IISc Bengaluru), running **100 % in the browser** on WebGPU and always labelled as AI.
 - **Listen to the translation or commentary**: Piper neural TTS streamed sentence by sentence on the device. **Zero servers, zero API cost.**
 
+### The Wheel of Becoming (`/wheel`)
+
+A practical potential tracker built on one teaching the Upanishads keep repeating: *as one acts, so one becomes* (BU 4.4.5). Every mechanism is traced to a passage in the corpus (see the in-app codex of **26 flows**), and the math lives in `src/lib/wheel/engine.ts` (unit-tested in `tests/wheel.test.ts`).
+
+- **The time wheel** at the centre: today's 24 hours (day = prāṇa, night = rayi, PU 1.13), the real lunar fortnight (PU 1.12), the sun's northern and southern courses (PU 1.9) and a life of three pressings, 24 + 44 + 48 = 116 years (ChU 3.16). The hub holds the five sheaths.
+- **Now · Past · Future** are memory, hope and the breath at the hub (ChU 7.13–7.15). Now: today's saṅkalpa, vows and deeds, the evening check-in (guṇa triangle, the chariot, sleep, intake, the three Da's, a witness line). Past: sheath levels over time, the good-vs-pleasant heatmap, heat and mastery of each vow, personal correlations, the Bhṛgu weekly review. Future: Monte Carlo branches (uttara, dakṣiṇa and the "third state", PU 1.9–10 and ChU 5.10), a what-if branch you design, each sheath's ceiling (the banyan in the seed), aims as three boons with compounding ETAs, and your life span.
+- **The math**: deed potency multiplied by knowledge, faith and attention (ChU 1.1.10); two-timescale saṁskāra levels; wholeness as a geometric mean of the five sheaths (TU 2); tapas heat with a 7-day half-life and a 1/16 ember floor (ChU 6.7); mastery in 16 kalās; follow-through (KaU 1.3), the good-vs-pleasant share (KaU 1.2), the inner/outer balance (IU 11) and steadfastness (ChU 7.21).
+- **The AI Sārathi**: any model you connect reads your wheel, with the passages, and is told to cite only those. It can read your day, turn an aim into vows you can import, separate śreyas from preyas in a decision, narrate your branches, or run the weekly review. A rule-based charioteer works with no key.
+- Local-first: everything stays in `localStorage`, with JSON export and import and a sample life to explore.
+
 ### Testing an AI
 
 - **Recorded runs** you can replay and compare, plus live runs with your own key in the browser.
