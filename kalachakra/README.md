@@ -34,11 +34,26 @@ npm run preview    # serve dist/ at http://localhost:5181 to try install and off
 
 ## Deploy
 
-`dist/` is a static site; any static host works. Serve it over HTTPS (required for install and offline).
+`dist/` is a static site; any static host works over HTTPS (required for install and offline). The config for both hosts is already in the repository.
 
-- **Vercel:** import the repository, set *Root Directory* to `kalachakra`; the Vite preset is detected (build `npm run build`, output `dist`).
-- **Netlify:** base directory `kalachakra`, build command `npm run build`, publish directory `kalachakra/dist`.
-- **GitHub Pages or any sub-path:** build with the path as `BASE`, e.g. `BASE=/Upanishadh/ npm run build`, and publish `dist/`.
+**Vercel** (`kalachakra/vercel.json`)
+
+1. On [vercel.com/new](https://vercel.com/new), import `VighneshHarihar/Upanishadh`.
+2. Set **Root Directory** to `kalachakra`. Framework, build command and output are read from `vercel.json`.
+3. Deploy. You get `https://<project>.vercel.app`; open it on your phone and install.
+
+Or in one step: [Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FVighneshHarihar%2FUpanishadh&root-directory=kalachakra&project-name=kalachakra)
+
+**Netlify** (`netlify.toml` at the repository root points at `kalachakra/`)
+
+1. On [app.netlify.com](https://app.netlify.com/start), import `VighneshHarihar/Upanishadh`. Base directory, build command and publish directory come from `netlify.toml`.
+2. Deploy. You get `https://<site>.netlify.app`.
+
+Or with the CLI from this folder: `npx vercel --prod`, or `npx netlify-cli deploy --prod --dir dist` after `npm run build`.
+
+Both hosts deploy the repository's production branch (usually `main`), so merge this work there first, or pick the branch in the host's project settings.
+
+**GitHub Pages or any sub-path:** build with the path as `BASE`, e.g. `BASE=/Upanishadh/ npm run build`, and publish `dist/`.
 
 ## The database file
 
