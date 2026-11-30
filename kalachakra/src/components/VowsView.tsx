@@ -1,10 +1,9 @@
-"use client";
 // Vrata: the vows that turn the wheel. Each has a sheath, a cadence, an ember, and at most one is the keystone.
-import { useMemo, useRef, useState } from "react";
-import { KOSHA, KOSHAS, TEMPLATES, type Kosha } from "@/lib/wheel/canon";
-import { dayKey, vowStats, type Sphere, type Vow, type WheelState } from "@/lib/wheel/engine";
-import { wheel } from "@/lib/wheel/store";
-import { IconDownload, IconPlus, IconTrash } from "@/components/ui/Icons";
+import { useMemo, useState } from "react";
+import { KOSHA, KOSHAS, TEMPLATES, type Kosha } from "@/lib/canon";
+import { dayKey, vowStats, type Sphere, type Vow, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
+import { IconPlus } from "@/components/Icons";
 import { Cite, KDot, KoshaPicker, Moon, Sheet } from "./bits";
 
 type Draft = Omit<Vow, "id" | "created">;
@@ -16,8 +15,6 @@ export function VowsView({ state }: { state: WheelState }) {
   const vows = state.vows.filter((v) => !v.archived);
   const stats = useMemo(() => new Map(vows.map((v) => [v.id, vowStats(state, v, today)])), [state, today, vows]);
   const covered = new Set(vows.map((v) => v.kosha));
-  const file = useRef<HTMLInputElement>(null);
-  const [msg, setMsg] = useState("");
 
   return (
     <div>
@@ -71,18 +68,6 @@ export function VowsView({ state }: { state: WheelState }) {
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="wh-card">
-        <div className="wh-h"><h3>Your data</h3><span className="sub">kept only in this browser; nothing is sent anywhere</span></div>
-        <div className="flex flex-wrap gap-2">
-          <button className="btn btn-sm" onClick={() => { const b = new Blob([wheel.exportJson()], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `wheel-${today}.json`; a.click(); URL.revokeObjectURL(a.href); }}><IconDownload size={14} /> Export</button>
-          <button className="btn btn-sm" onClick={() => file.current?.click()}>Import</button>
-          <input ref={file} type="file" accept="application/json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { wheel.importJson(await f.text()); setMsg("Imported."); } catch (err) { setMsg((err as Error).message); } e.target.value = ""; }} />
-          <button className="btn btn-sm" onClick={() => { if (confirm("Replace your wheel with the sample life? Export first if you want to keep yours.")) wheel.loadSample(); }}>Load sample life</button>
-          <button className="btn btn-sm btn-ghost text-preyas" onClick={() => { if (confirm("Erase every vow, deed and check-in on this device? This cannot be undone.")) wheel.reset(); }}><IconTrash size={14} /> Erase all</button>
-        </div>
-        {msg && <p className="mb-0 mt-2 text-[12.5px] text-text-3">{msg}</p>}
       </div>
 
       <VowSheet key={edit?.id ?? (edit ? "new" : "none")} edit={edit} onClose={() => setEdit(null)} />

@@ -1,11 +1,10 @@
-"use client";
 // Āśā, hope (ChU 7.14.1): the branches of what can be (PU 1.9–10, ChU 5.10), the ceiling hidden in the seed
 // (ChU 6.12.2), aims held as three boons (KaU 1.1), and the span of a life (ChU 3.16, IU 2).
 import { useEffect, useMemo, useState } from "react";
-import { BOON, BRANCH, KOSHA, KOSHAS, SAVANA, type Boon, type BranchId, type Kosha } from "@/lib/wheel/canon";
-import { addDays, ceilings, daysBetween, life, simInput, simulate, vowStats, weeksToTarget, zeroVec, type BranchResult, type Trace, type WhatIf, type WheelState } from "@/lib/wheel/engine";
-import { wheel } from "@/lib/wheel/store";
-import { IconPlus, IconTrash } from "@/components/ui/Icons";
+import { BOON, BRANCH, KOSHA, KOSHAS, SAVANA, type Boon, type BranchId, type Kosha } from "@/lib/canon";
+import { addDays, ceilings, daysBetween, life, simInput, simulate, vowStats, weeksToTarget, zeroVec, type BranchResult, type Trace, type WhatIf, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
+import { IconPlus, IconTrash } from "@/components/Icons";
 import { Cite, KDot, KoshaPicker, LineChart, Radar, Sheet, fmtDay } from "./bits";
 
 const HORIZONS = [

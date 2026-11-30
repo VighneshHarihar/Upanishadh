@@ -1,14 +1,9 @@
-"use client";
-// The AI charioteer: any bring-your-own-key model (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama, any
+// The AI charioteer: whichever model you connect (Claude, OpenAI, Gemini, Groq, OpenRouter, Ollama, any
 // OpenAI-compatible endpoint) reads the wheel and answers grounded in the exact verses the Wheel rests on.
-// The key never leaves this browser except per request to the stateless /api/llm relay.
-import { browserTransport } from "@/lib/client/transport";
-import { getSettings } from "@/lib/client/settings";
-import type { Citation } from "@/lib/core/citations";
+// The key stays on this device and goes straight to the provider with each request.
 import { ALL_FLOWS, KOSHA, KOSHAS, refLabel } from "./canon";
 import { summarize, type WheelState } from "./engine";
-
-export type VerseMap = Record<string, { label: string; text: string; href: string; iast?: string }>;
+import { VERSES } from "./verses";
 
 export type CoachTask = "read" | "plan" | "choice" | "branches" | "review" | "chat";
 export const TASKS: Record<CoachTask, { label: string; hint: string; placeholder?: string; needsInput: boolean }> = {
@@ -20,7 +15,8 @@ export const TASKS: Record<CoachTask, { label: string; hint: string; placeholder
   chat: { label: "Ask freely", hint: "Anything about your practice, with your wheel as context.", placeholder: "Ask the charioteer…", needsInput: true },
 };
 
-function canonText(verses: VerseMap): string {
+function canonText(): string {
+  const verses = VERSES;
   const lines: string[] = [];
   for (const f of ALL_FLOWS) {
     lines.push(`## ${f.n}. ${f.iast}: ${f.title}`);
@@ -29,10 +25,11 @@ function canonText(verses: VerseMap): string {
     for (const r of f.refs.slice(0, 2)) {
       const v = verses[r];
       if (!v) continue;
+      const text = v.tr;
       // centre the excerpt on the flow's key line, and keep the whole canon under the relay's 24k-character limit
-      const at = r === f.refs[0] && f.focus ? Math.max(0, v.text.indexOf(f.focus)) : 0;
-      const t = v.text.slice(at, at + 200);
-      lines.push(`[${v.label}] “${at ? "…" : ""}${t}${at + 200 < v.text.length ? "…" : ""}”`);
+      const at = r === f.refs[0] && f.focus ? Math.max(0, text.indexOf(f.focus)) : 0;
+      const t = text.slice(at, at + 200);
+      lines.push(`[${v.label}] “${at ? "…" : ""}${t}${at + 200 < text.length ? "…" : ""}”`);
     }
     if (f.refs.length > 2) lines.push(`Also: ${f.refs.slice(2).map((r) => `[${refLabel(r)}]`).join(" ")}`);
     lines.push("");
@@ -40,7 +37,7 @@ function canonText(verses: VerseMap): string {
   return lines.join("\n");
 }
 
-const SYSTEM = (verses: VerseMap) => `You are the Sārathi, the charioteer of Kaṭha Upaniṣad 1.3.3: the steady intellect that drives. You coach one person through "the Wheel", a practical potential tracker built on the 13 Principal Upanishads. You are warm, direct and practical, never preachy, never flattering. You choose śreyas (the good) over preyas (the pleasant) in what you say too: if the data shows drift, say so kindly and plainly.
+const SYSTEM = () => `You are the Sārathi, the charioteer of Kaṭha Upaniṣad 1.3.3: the steady intellect that drives. You coach one person through "Kālacakra, the Wheel of Becoming", a practical potential tracker built on the 13 Principal Upanishads. You are warm, direct and practical, never preachy, never flattering. You choose śreyas (the good) over preyas (the pleasant) in what you say too: if the data shows drift, say so kindly and plainly.
 
 Rules:
 - Ground every teaching in the passages below. Cite them exactly in square brackets, like [KaU 1.2.2]. Cite ONLY references that appear below; never invent a verse, a quote or a reference.
@@ -52,7 +49,7 @@ Rules:
 
 THE CANON OF THE WHEEL (its 26 flows and the passages they rest on):
 
-${canonText(verses)}`;
+${canonText()}`;
 
 const PROMPT: Record<CoachTask, (input: string) => string> = {
   read: () => "Read my wheel. 1) Where I stand (two or three observations with numbers). 2) The leak: where my kāma → kratu → karma pipeline loses most. 3) The one move for today, with its ember version. 4) One line to remember, with a citation.",
@@ -70,35 +67,21 @@ Separate the good from the pleasant as in [KaU 1.2.2]. Sections: The pleasant (w
   chat: (q) => q,
 };
 
-export function citationsFor(verses: VerseMap): Citation[] {
-  return Object.entries(verses).map(([id, v]) => ({ raw: `[${v.label}]`, kind: "verse" as const, id, label: v.label, allowed: true }));
-}
-
 export interface CoachRun {
   task: CoachTask;
   input: string;
   extra?: string;
   onToken?: (full: string) => void;
-  onWait?: (ms: number) => void;
+  signal?: AbortSignal;
 }
-export async function runCoach(state: WheelState, today: string, verses: VerseMap, run: CoachRun): Promise<string> {
-  const s = getSettings();
-  const t = browserTransport((ms) => run.onWait?.(ms));
+export async function runCoach(state: WheelState, today: string, run: CoachRun): Promise<string> {
   const user = `MY WHEEL (computed by the app):\n${summarize(state, today)}${run.extra ? `\n\n${run.extra}` : ""}\n\nREQUEST:\n${PROMPT[run.task](run.input)}`;
-  const res = await t.complete(
-    {
-      provider: s.provider,
-      model: s.model,
-      messages: [{ role: "system", content: SYSTEM(verses) }, { role: "user", content: user }],
-      temperature: run.task === "plan" ? 0.4 : 0.7,
-      maxTokens: run.task === "plan" ? 1600 : 1400,
-      stream: run.task !== "plan",
-      json: run.task === "plan",
-    },
-    (_d, full) => run.onToken?.(full),
-  );
-  return res.text;
+  // The AI client (and the Anthropic SDK) loads only when you first ask; the rest of the app stays light.
+  const { complete } = await import("./ai");
+  return complete({ system: SYSTEM(), user, json: run.task === "plan", maxTokens: run.task === "plan" ? 4000 : 16000, onText: run.onToken, signal: run.signal });
 }
+/** The system prompt, exported for the size test. */
+export const systemPrompt = () => SYSTEM();
 
 export { parsePlan, type PlanResult } from "./plan";
 export { refLabel };

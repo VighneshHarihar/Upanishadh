@@ -1,12 +1,13 @@
-"use client";
 // Small shared pieces of the Wheel: verse chips, sheath chips, the kalā moon, stat tiles, sheets, charts.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CiteChip } from "@/components/verse/Drawer";
-import { IconClose } from "@/components/ui/Icons";
-import { KOSHA, KOSHAS, refLabel, type Kosha } from "@/lib/wheel/canon";
-import type { KoshaVec } from "@/lib/wheel/engine";
+import { IconClose } from "@/components/Icons";
+import { KOSHA, KOSHAS, refLabel, type Kosha } from "@/lib/canon";
+import { ui } from "@/lib/ui";
+import type { KoshaVec } from "@/lib/engine";
 
-export const Cite = ({ id }: { id: string }) => <CiteChip id={id} label={refLabel(id)} />;
+export const Cite = ({ id }: { id: string }) => (
+  <button type="button" className="cite" onClick={() => ui.openVerse(id)} title="Read the passage">{refLabel(id)}</button>
+);
 export const Cites = ({ ids }: { ids: string[] }) => (
   <span className="inline-flex flex-wrap gap-1">{ids.map((r) => <Cite key={r} id={r} />)}</span>
 );
@@ -64,6 +65,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <div className="wh-sheet-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="wh-sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <div className="wh-grab" aria-hidden />
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="display m-0 text-[22px]">{title}</h3>
           <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close"><IconClose size={18} /></button>

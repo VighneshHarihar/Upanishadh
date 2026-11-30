@@ -5,20 +5,18 @@ import { readFileSync } from "node:fs";
 import {
   addDays, ceilings, daysBetween, indices, insights, moon, pearson, potency, purnata, simInput, simulate, solar, trace, vowStats, weeksToTarget,
   EMBER_FLOOR, EMPTY_STATE, FULL_MULT, type Deed, type Vow, type WheelState,
-} from "../src/lib/wheel/engine.ts";
-import { ALL_REFS, FLOWS, COMPANIONS } from "../src/lib/wheel/canon.ts";
-import { sampleState } from "../src/lib/wheel/sample.ts";
+} from "../src/lib/engine.ts";
+import { ALL_REFS, FLOWS, COMPANIONS } from "../src/lib/canon.ts";
+import { sampleState } from "../src/lib/sample.ts";
 
 const T = "2026-11-29";
 const vow = (p: Partial<Vow> = {}): Vow => ({ id: "v1", title: "Sit", kosha: "ananda", sphere: "inner", cadence: 7, minutes: 15, ember: "1 breath", created: addDays(T, -60), ...p });
 const deed = (day: string, p: Partial<Deed> = {}): Deed => ({ id: `${day}${Math.random()}`, day, at: `${day}T07:00:00`, title: "Sit", kosha: "ananda", sphere: "inner", quality: "shreyas", minutes: 15, vowId: "v1", planned: true, ...p });
 const st = (p: Partial<WheelState>): WheelState => ({ ...EMPTY_STATE, ...p });
 
-test("every flow cites verses that exist in the corpus", () => {
-  const ids = new Set<string>();
-  for (const up of ["katha", "isha", "taittiriya", "mandukya", "chandogya", "brihadaranyaka", "mundaka", "kena", "prashna", "shvetashvatara", "maitri", "aitareya", "kaushitaki"])
-    for (const v of JSON.parse(readFileSync(`data/corpus/${up}/verses.json`, "utf8")) as { id: string }[]) ids.add(v.id);
-  const missing = ALL_REFS.filter((r) => !ids.has(r));
+test("every flow cites a passage that the app ships (src/data/verses.json, built from the corpus)", () => {
+  const verses = JSON.parse(readFileSync(new URL("../src/data/verses.json", import.meta.url), "utf8")) as Record<string, { tr: string; sa: string[] }>;
+  const missing = ALL_REFS.filter((r: string) => !verses[r]?.tr || !verses[r]?.sa.length);
   assert.deepEqual(missing, []);
   assert.equal(FLOWS.length, 16, "sixteen flows, one per kalā");
   assert.equal(COMPANIONS.length, 10);
@@ -107,7 +105,7 @@ test("branches: ascent ≥ return ≥ drift, and the simulation is deterministic
   assert.deepEqual(simulate(input, "dakshina", 60, { runs: 50 }).bands, simulate(input, "dakshina", 60, { runs: 50 }).bands);
   for (const b of up.bands) assert.ok(b.p10 <= b.p50 && b.p50 <= b.p90);
   const c = ceilings(input);
-  for (const k of Object.values(c)) assert.ok(k.ceiling >= 0 && k.ceiling <= 100);
+  for (const k of Object.values(c) as { ceiling: number }[]) assert.ok(k.ceiling >= 0 && k.ceiling <= 100);
 });
 
 test("Satyakāma: 400 → 1000 cows", () => {
@@ -126,7 +124,7 @@ test("the sample wheel computes every index", () => {
 });
 
 test("an AI plan is parsed defensively: fences, junk and out-of-range values are cleaned", async () => {
-  const { parsePlan } = await import("../src/lib/wheel/plan.ts");
+  const { parsePlan } = await import("../src/lib/plan.ts");
   const raw = 'Sure! ```json\n{"aim":{"title":"Half marathon","boon":"glory","kosha":"legs","why":"health","weeks":9999},"vows":[{"title":"Run","kosha":"anna","sphere":"x","cadence":12,"minutes":-5,"ember":"","why":"[KaU 1.3.3]"}],"first":"Lace up","note":"Go [ChU 6.7.5]"}\n```';
   const p = parsePlan(raw)!;
   assert.equal(p.aim.boon, "fire");

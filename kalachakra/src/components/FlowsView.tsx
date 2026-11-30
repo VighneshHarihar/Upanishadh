@@ -1,16 +1,15 @@
-"use client";
 // The codex: each flow of the Upanishads that drives the Wheel, with its passages (real translations from the
 // corpus), what the app computes, and the formula.
-import Link from "next/link";
 import { useState } from "react";
-import { COMPANIONS, FLOWS, type Flow } from "@/lib/wheel/canon";
-import type { VerseMap } from "@/lib/wheel/coach";
-import { IconArrow } from "@/components/ui/Icons";
+import { COMPANIONS, FLOWS, type Flow } from "@/lib/canon";
+import { VERSES } from "@/lib/verses";
+import { ui } from "@/lib/ui";
+import { IconArrow } from "@/components/Icons";
 import { Cite } from "./bits";
 
 const WHERE: Record<Flow["where"], string> = { now: "Now", past: "Past", future: "Future", vows: "Vows", wheel: "The wheel" };
 
-export function FlowsView({ verses }: { verses: VerseMap }) {
+export function FlowsView() {
   const [q, setQ] = useState("");
   const match = (f: Flow) => !q.trim() || `${f.iast} ${f.title} ${f.teaching} ${f.mechanism}`.toLowerCase().includes(q.toLowerCase());
   return (
@@ -19,19 +18,19 @@ export function FlowsView({ verses }: { verses: VerseMap }) {
         <p className="wh-label m-0">The codex</p>
         <h3 className="mt-1 font-serif text-[24px] font-medium">Sixteen flows that turn the wheel, and ten companions</h3>
         <p className="m-0 mt-2 text-[14px] leading-relaxed text-text-2">
-          A person of sixteen parts, like spokes in a hub <Cite id="PU_6.6" />. Each flow below is a teaching found in the thirteen Principal Upanishads, turned into something the app measures or does. The passages are the real translations in this library: tap a reference to read it in full, with Sanskrit and Śaṅkara's commentary. Paraphrases are editorial.
+          A person of sixteen parts, like spokes in a hub <Cite id="PU_6.6" />. Each flow below is a teaching found in the thirteen Principal Upanishads, turned into something the app measures or does. The passages are real published translations, bundled in the app: tap a reference to read it in full, with the Sanskrit. Paraphrases are editorial.
         </p>
         <input className="wh-input mt-3" placeholder="Filter the flows…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter flows" />
       </div>
-      <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{FLOWS.filter(match).map((f) => <FlowCard key={f.id} f={f} verses={verses} />)}</div>
+      <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{FLOWS.filter(match).map((f) => <FlowCard key={f.id} f={f} />)}</div>
       <h3 className="display mb-0 mt-10 text-[24px]">Companions in the practice</h3>
-      <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{COMPANIONS.filter(match).map((f) => <FlowCard key={f.id} f={f} verses={verses} />)}</div>
+      <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{COMPANIONS.filter(match).map((f) => <FlowCard key={f.id} f={f} />)}</div>
     </div>
   );
 }
 
-function FlowCard({ f, verses }: { f: Flow; verses: VerseMap }) {
-  const v = verses[f.refs[0]];
+function FlowCard({ f }: { f: Flow }) {
+  const v = VERSES[f.refs[0]];
   return (
     <article className="wh-flow">
       <div className="flex items-start justify-between gap-3">
@@ -44,8 +43,8 @@ function FlowCard({ f, verses }: { f: Flow; verses: VerseMap }) {
       {f.deva && <p className="deva m-0 text-[16px] leading-[1.7] text-gold">{f.deva}</p>}
       {v && (
         <blockquote className="wh-quote m-0">
-          “{excerpt(v.text, f.focus)}”
-          <Link href={v.href} className="ml-2 inline-flex items-center gap-1 whitespace-nowrap font-sans text-[12px] text-accent">{v.label} <IconArrow size={12} /></Link>
+          “{excerpt(v.tr, f.focus)}”
+          <button onClick={() => ui.openVerse(f.refs[0])} className="ml-2 inline-flex items-center gap-1 whitespace-nowrap font-sans text-[12px] text-accent">{v.label} <IconArrow size={12} /></button>
         </blockquote>
       )}
       <p className="m-0 text-[14px] leading-relaxed text-text-2"><b className="text-text">The teaching.</b> {f.teaching}</p>

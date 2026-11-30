@@ -1,10 +1,9 @@
-"use client";
 // The Wheel's data, local-first: kept in this browser only (localStorage), exportable as a JSON file.
 import { useSyncExternalStore } from "react";
 import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Vow, type WheelState, type Profile } from "./engine";
 import { sampleState } from "./sample";
 
-const KEY = "upasarathi:wheel";
+const KEY = "kalachakra:wheel";
 let state: WheelState = EMPTY_STATE;
 let loaded = false;
 const listeners = new Set<() => void>();
@@ -42,7 +41,7 @@ export function useWheel(): WheelState {
       return () => listeners.delete(cb);
     },
     load,
-    () => EMPTY_STATE,
+    load,
   );
 }
 

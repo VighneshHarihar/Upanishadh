@@ -1,11 +1,10 @@
-"use client";
 // The Kālacakra: four real cycles as concentric rings around the hub (ChU 7.15.1: as spokes to the nave, so all to prāṇa).
 //   Day (ahorātra, PU 1.13) · lunar fortnights (PU 1.12) · the sun's two courses (PU 1.9) · a life of three pressings (ChU 3.16)
 // Angle 0 is the top of every ring: midnight, the new moon, the December solstice, birth. The past is filled with what
 // you did; the future is dashed, or filled with the projected branch.
 import { useMemo, useState } from "react";
-import { KOSHA, KOSHAS, SAVANA } from "@/lib/wheel/canon";
-import { addDays, dayKey, life, moon, parseDay, potency, solar, SYNODIC, type Trace, type WheelState } from "@/lib/wheel/engine";
+import { KOSHA, KOSHAS, SAVANA } from "@/lib/canon";
+import { addDays, dayKey, life, moon, parseDay, potency, solar, SYNODIC, type Trace, type WheelState } from "@/lib/engine";
 import { fmtDay } from "./bits";
 
 export type Mode = "now" | "past" | "future";

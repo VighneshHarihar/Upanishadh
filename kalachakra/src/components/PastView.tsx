@@ -1,9 +1,8 @@
-"use client";
 // Smṛti, memory (ChU 7.13.1): what you did, what it made of you, and what your own data teaches.
 import { useMemo, useState } from "react";
-import { KOSHA, KOSHAS, type Kosha } from "@/lib/wheel/canon";
-import { addDays, insights, vowStats, weekStart, type Trace, type WheelState } from "@/lib/wheel/engine";
-import { wheel } from "@/lib/wheel/store";
+import { KOSHA, KOSHAS, type Kosha } from "@/lib/canon";
+import { addDays, insights, vowStats, weekStart, type Trace, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
 import { Cite, KDot, LineChart, Moon, fmtDay } from "./bits";
 import { GunaTriangle } from "./NowView";
 

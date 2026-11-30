@@ -1,13 +1,13 @@
-"use client";
 // Prāṇa, the hub (ChU 7.15.1): today. Saṅkalpa → karma, the evening check-in, and the charioteer's reading.
 import { useMemo, useRef, useState } from "react";
-import { KOSHA, KOSHAS, type Kosha } from "@/lib/wheel/canon";
-import { advise, base, gunaAdvice, multiplier, normalizeGuna, potency, vowStats, FULL_MULT, type CheckIn, type Deed, type Indices, type Quality, type Sphere, type Vow, type WheelState } from "@/lib/wheel/engine";
-import { wheel } from "@/lib/wheel/store";
-import { IconCheck, IconPlus, IconTrash } from "@/components/ui/Icons";
-import { Cite, KChip, KDot, KoshaPicker, Moon, Sheet, Stat, pct } from "./bits";
+import { KOSHA, KOSHAS, type Kosha } from "@/lib/canon";
+import { advise, base, type Trace, gunaAdvice, multiplier, normalizeGuna, potency, vowStats, FULL_MULT, type CheckIn, type Deed, type Indices, type Quality, type Sphere, type Vow, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
+import { haptic } from "@/lib/ui";
+import { IconCheck, IconPlus, IconTrash } from "@/components/Icons";
+import { Cite, KDot, KoshaPicker, Moon, Radar, Sheet, Stat, pct } from "./bits";
 
-export function NowView({ state, today, ix, onGo }: { state: WheelState; today: string; ix: Indices; onGo: (tab: "vows" | "coach") => void }) {
+export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; today: string; ix: Indices; tr: Trace; onGo: (tab: "vows" | "sarathi" | "wheel") => void }) {
   const [sheet, setSheet] = useState<null | { vow?: Vow; intentionId?: string; title?: string; kosha?: Kosha; sphere?: Sphere }>(null);
   const [newInt, setNewInt] = useState("");
   const [newK, setNewK] = useState<Kosha>("vijnana");
@@ -23,14 +23,32 @@ export function NowView({ state, today, ix, onGo }: { state: WheelState; today: 
   const planned = vows.length + ints.length;
   const doneCount = stats.filter((s) => s.keptToday).length + ints.filter((i) => i.deedId).length;
 
-  const ember = (v: Vow) => wheel.logDeed({ day: today, title: v.ember, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", minutes: 0, vowId: v.id, planned: true, ember: true });
+  const ember = (v: Vow) => { haptic(); return wheel.logDeed({ day: today, title: v.ember, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", minutes: 0, vowId: v.id, planned: true, ember: true }); };
   const undo = (vowId: string) => {
     const d = [...todays].reverse().find((x) => x.vowId === vowId);
     if (d) wheel.removeDeed(d.id);
   };
 
+  const last = tr.points[tr.points.length - 1];
   return (
     <div>
+      <button className="wh-card wh-hub mb-[14px] w-full text-left" onClick={() => onGo("wheel")} aria-label="Open the wheel">
+        <div className="min-w-0">
+          <p className="wh-label m-0">Pūrṇatā · wholeness</p>
+          <div className="mt-1 flex items-baseline gap-2"><span className="num font-serif text-[46px] leading-none">{Math.round(ix.purnata)}</span><span className="text-[13px] text-text-3">/ 100</span></div>
+          <div className="mt-3 space-y-1">
+            {KOSHAS.map((k) => (
+              <div key={k} className="grid grid-cols-[62px_1fr_22px] items-center gap-2 text-[11.5px] text-text-3">
+                <span className="inline-flex items-center gap-1.5"><KDot k={k} size={7} />{KOSHA[k].en}</span>
+                <span className="h-[5px] overflow-hidden rounded bg-surface-3"><i className="block h-full rounded" style={{ width: `${last?.level[k] ?? 0}%`, background: KOSHA[k].color }} /></span>
+                <span className="num text-right">{Math.round(last?.level[k] ?? 0)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="w-[128px] flex-none sm:w-[150px]">{last && <Radar level={last.level} labels={false} size={150} />}</div>
+      </button>
+
       <div className="wh-card">
         <div className="wh-h">
           <div>
@@ -70,7 +88,7 @@ export function NowView({ state, today, ix, onGo }: { state: WheelState; today: 
                 </div>
               </div>
               <Moon kala={s.kala} size={26} title={`Mastery ${s.kala}/16 kalās`} />
-              {!s.keptToday && <button className="btn btn-sm btn-ghost hidden sm:inline-flex" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
+              {!s.keptToday && <button className="btn btn-sm btn-ghost !px-2.5" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
             </div>
           );
         })}
@@ -128,7 +146,7 @@ export function NowView({ state, today, ix, onGo }: { state: WheelState; today: 
       <CheckInCard key={`${today}:${state.checkins[today] ? "saved" : "new"}`} state={state} today={today} />
 
       <div className="wh-card">
-        <div className="wh-h"><h3>The charioteer's reading</h3><button className="btn btn-sm" onClick={() => onGo("coach")}>Ask the AI Sārathi</button></div>
+        <div className="wh-h"><h3>The charioteer's reading</h3><button className="btn btn-sm" onClick={() => onGo("sarathi")}>Ask the AI Sārathi</button></div>
         {advice.length ? (
           <ul className="m-0 list-none space-y-3 p-0">
             {advice.map((a) => (
@@ -190,6 +208,7 @@ function DeedSheet({ open, onClose, today, preset }: { open: boolean; onClose: (
     const d = { ...rest, title: title.trim() };
     if (preset.intentionId) wheel.completeIntention(preset.intentionId, d);
     else wheel.logDeed(d);
+    haptic(18);
     onClose();
   };
   return (

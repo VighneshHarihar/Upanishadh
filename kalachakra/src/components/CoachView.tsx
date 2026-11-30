@@ -1,29 +1,26 @@
-"use client";
 // The AI Sārathi: any model you connect reads your wheel, grounded in the passages it rests on.
-import { useMemo, useState } from "react";
-import { RichAnswer } from "@/components/harness/RichAnswer";
-import { useSettings, hasKey } from "@/lib/client/settings";
-import { ui } from "@/lib/client/ui-store";
-import { PROVIDERS } from "@/lib/core/llm";
-import { BRANCH, KOSHA } from "@/lib/wheel/canon";
-import { TASKS, citationsFor, parsePlan, runCoach, type CoachTask, type PlanResult, type VerseMap } from "@/lib/wheel/coach";
-import { addDays, simInput, simulate, type Trace, type WheelState } from "@/lib/wheel/engine";
-import { wheel } from "@/lib/wheel/store";
-import { IconKey, IconSend } from "@/components/ui/Icons";
+import { useRef, useState } from "react";
+import { RichText } from "./RichText";
+import { PROVIDERS, isConnected, useAi } from "@/lib/settings";
+import { ui } from "@/lib/ui";
+import { BRANCH, KOSHA } from "@/lib/canon";
+import { TASKS, parsePlan, runCoach, type CoachTask, type PlanResult } from "@/lib/coach";
+import { addDays, simInput, simulate, type Trace, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
+import { IconKey, IconSend } from "@/components/Icons";
 import { Cite, KDot } from "./bits";
 
-export function CoachView({ state, today, tr, verses }: { state: WheelState; today: string; tr: Trace; verses: VerseMap }) {
-  const settings = useSettings();
-  const connected = hasKey(settings);
+export function CoachView({ state, today, tr }: { state: WheelState; today: string; tr: Trace }) {
+  const settings = useAi();
+  const connected = isConnected(settings);
+  const abort = useRef<AbortController | null>(null);
   const [task, setTask] = useState<CoachTask>("read");
   const [input, setInput] = useState("");
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [wait, setWait] = useState(0);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [imported, setImported] = useState(false);
-  const cites = useMemo(() => citationsFor(verses), [verses]);
   const t = TASKS[task];
 
   const go = async () => {
@@ -36,15 +33,15 @@ export function CoachView({ state, today, tr, verses }: { state: WheelState; tod
         const r = (["uttara", "dakshina", "tritiya"] as const).map((b) => simulate(inp, b, 365, { runs: 120 }));
         extra = `PROJECTIONS (Monte Carlo, 1 year, median wholeness now ${Math.round(tr.points.at(-1)?.purnata ?? 0)}):\n${r.map((x) => `- ${BRANCH[x.id].iast} (${BRANCH[x.id].en}): ${Math.round(x.endPurnata)} [p10 ${Math.round(x.bands.at(-1)!.p10)}, p90 ${Math.round(x.bands.at(-1)!.p90)}]`).join("\n")}`;
       }
-      const text = await runCoach(state, today, verses, { task, input: input.trim(), extra, onToken: setOut, onWait: setWait });
-      setWait(0);
+      abort.current = new AbortController();
+      const text = await runCoach(state, today, { task, input: input.trim(), extra, onToken: setOut, signal: abort.current.signal });
       if (task === "plan") {
         const p = parsePlan(text);
         if (p) setPlan(p);
         else setOut(text);
       } else setOut(text);
     } catch (e) {
-      setErr((e as Error).message);
+      if ((e as Error).name !== "AbortError" && !abort.current?.signal.aborted) setErr((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -63,13 +60,13 @@ export function CoachView({ state, today, tr, verses }: { state: WheelState; tod
       <div className="wh-card">
         <div className="wh-h">
           <div><p className="wh-label m-0">Sārathi · the charioteer</p><h3 className="mt-1">Ask an AI to drive with you</h3></div>
-          <button className="btn btn-sm" onClick={ui.openSettings}>
+          <button className="btn btn-sm max-w-full" onClick={() => ui.go("settings")}>
             <span className="dot" style={{ background: connected ? "var(--accent)" : "var(--text-4)" }} />
-            {connected ? `${PROVIDERS[settings.provider].name} · ${settings.model}` : <><IconKey size={13} /> Connect a model</>}
+            <span className="truncate">{connected ? `${PROVIDERS[settings.provider].name} · ${settings.model}` : <><IconKey size={13} className="inline" /> Connect a model</>}</span>
           </button>
         </div>
         <p className="m-0 mb-4 text-[13.5px] text-text-3">
-          The intellect is the charioteer <Cite id="KaU_1.3.3" />. Bring your own key for Claude, OpenAI, Gemini, Groq or OpenRouter, or run Ollama or any OpenAI-compatible model locally. Your key stays in this browser and is sent only with each request, through a relay that stores nothing. The model receives your wheel's summary and the 26 flows with their verses, and is told to cite only those.
+          The intellect is the charioteer <Cite id="KaU_1.3.3" />. Bring your own key for Claude, OpenAI, Gemini, Groq or OpenRouter, or run Ollama or any OpenAI-compatible model locally. Your key stays on this device and goes straight to the provider with each request; this app has no server. The model receives your wheel's summary and the 26 flows with their verses, and is told to cite only those.
         </p>
         <div className="wh-pills mb-3">
           {(Object.keys(TASKS) as CoachTask[]).map((k) => <button key={k} aria-pressed={task === k} onClick={() => { setTask(k); setOut(""); setPlan(null); setErr(""); }}>{TASKS[k].label}</button>)}
@@ -79,18 +76,21 @@ export function CoachView({ state, today, tr, verses }: { state: WheelState; tod
           {t.needsInput ? (
             <textarea className="wh-textarea flex-1 !min-h-[64px]" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t.placeholder} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go(); }} />
           ) : <div className="flex-1" />}
-          <button className="btn btn-accent self-end" type="submit" disabled={busy || !connected || (t.needsInput && !input.trim())}>
-            <IconSend size={15} /> {busy ? "Driving…" : t.needsInput ? "Ask" : t.label}
-          </button>
+          {busy ? (
+            <button className="btn self-end" type="button" onClick={() => abort.current?.abort()}>Stop</button>
+          ) : (
+            <button className="btn btn-accent self-end" type="submit" disabled={!connected || (t.needsInput && !input.trim())}>
+              <IconSend size={15} /> {t.needsInput ? "Ask" : t.label}
+            </button>
+          )}
         </form>
-        {!connected && <p className="mb-0 mt-3 text-[13px] text-text-3">No model connected yet. <button className="text-accent underline" onClick={ui.openSettings}>Connect one</button> (Groq and OpenRouter have free tiers). Without a key, the rule-based charioteer on the Now tab still reads your wheel.</p>}
-        {wait > 0 && <p className="mb-0 mt-3 text-[13px] text-text-3">Rate limited; retrying in {Math.ceil(wait / 1000)} s…</p>}
+        {!connected && <p className="mb-0 mt-3 text-[13px] text-text-3">No model connected yet. <button className="text-accent underline" onClick={() => ui.go("settings")}>Connect one</button> (Gemini, Groq and OpenRouter have free tiers). Without a key, the rule-based charioteer on the Now tab still reads your wheel.</p>}
         {err && <p className="mb-0 mt-3 text-[13.5px] text-preyas">{err}</p>}
       </div>
 
       {(out || (busy && task !== "plan")) && (
         <div className="wh-card">
-          <RichAnswer text={out} cites={cites} caret={busy} />
+          <RichText text={out} caret={busy} />
           {!busy && <p className="mb-0 mt-3 text-[12px] text-text-4">Generated by {settings.model}. Citations open the real passage; check the teaching against the text.</p>}
         </div>
       )}
@@ -106,12 +106,12 @@ export function CoachView({ state, today, tr, verses }: { state: WheelState; tod
               <div className="min-w-0 flex-1">
                 <div className="t">{v.title}</div>
                 <div className="s">{KOSHA[v.kosha].en} · {v.sphere} · {v.cadence}×/week{v.minutes ? ` · ${v.minutes} min` : ""} · ember: {v.ember}</div>
-                {v.why && <div className="mt-1 text-[12.5px] text-text-3"><RichAnswer text={v.why} cites={cites} className="!text-[12.5px]" /></div>}
+                {v.why && <div className="mt-1 text-[12.5px] text-text-3"><RichText text={v.why} className="!text-[12.5px]" /></div>}
               </div>
             </div>
           ))}
           <div className="mt-3 rounded-xl border border-line bg-surface-2 p-3 text-[14px]"><b>First, today:</b> {plan.first}</div>
-          {plan.note && <RichAnswer text={plan.note} cites={cites} className="mt-3" />}
+          {plan.note && <RichText text={plan.note} className="mt-3" />}
           <div className="mt-3 flex justify-end">
             <button className="btn btn-accent" onClick={importPlan} disabled={imported}>{imported ? "Added to your wheel" : "Add aim, vows and today's first step"}</button>
           </div>
