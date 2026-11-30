@@ -7,6 +7,7 @@
 - **Phone-first app.** Bottom tab bar (Today · Past · **Wheel** · Future · Sārathi), bottom sheets, safe areas for notches, haptics, light and dark themes; a side rail on tablets and desktops.
 - **Installable and offline.** Add it to your home screen from Chrome, Edge or Safari. Once loaded, everything except the AI works with no network.
 - **Your data is a SQLite database.** Everything lives in a real SQLite database on the device (sql.js, kept in IndexedDB). *Export database* gives you that `.sqlite` file (through the share sheet on phones: Files, Drive, WhatsApp, email); *Import database* restores it on any device, and everything is back. No account and no server.
+- **Sync phone and laptop, end-to-end encrypted.** Settings → *Sync across devices*: one device makes a 26-character sync code, you choose a passphrase, and every other device joins with both (or scans a QR code). The wheel is encrypted on the device (AES-256-GCM, key from PBKDF2 with 600,000 rounds) before it leaves; the server stores only ciphertext it cannot read. Edits are merged record by record (newest change wins, deletions travel too), so nothing made on one device overwrites another.
 - **Any AI, your own key.** Claude (through the official Anthropic SDK), OpenAI, Gemini, Groq, OpenRouter, Ollama, or any OpenAI-compatible endpoint. The key is stored on the device and sent straight to that provider.
 
 ## The screens
@@ -27,7 +28,7 @@ The menu (⋯) holds **Vows**, **The 26 flows** (every teaching with its verses 
 cd kalachakra
 npm install
 npm run dev        # http://localhost:5180
-npm test           # the engine's math and the SQLite round trip, 18 tests
+npm test           # the engine, the SQLite round trip, sync merge, encryption and relay: 26 tests
 npm run build      # type-check + production build into dist/ (with the service worker)
 npm run preview    # serve dist/ at http://localhost:5181 to try install and offline
 ```
@@ -54,6 +55,8 @@ Or with the CLI from this folder: `npx vercel --prod`, or `npx netlify-cli deplo
 Both hosts deploy the repository's production branch (usually `main`), so merge this work there first, or pick the branch in the host's project settings.
 
 **GitHub Pages or any sub-path:** build with the path as `BASE`, e.g. `BASE=/Upanishadh/ npm run build`, and publish `dist/`.
+
+**Sync needs a Vercel Blob store** connected to the project (it provides `BLOB_READ_WRITE_TOKEN`): `npx vercel blob create-store kalachakra-sync --access private`. Without one the app still works; only sync is unavailable. On other hosts, implement `SyncStorage` in `src/server/` for your storage.
 
 ## The database file
 
@@ -82,6 +85,9 @@ src/lib/db.ts        the SQLite schema and state <-> table mapping (pure, unit-t
 src/lib/persist.ts   sql.js (SQLite in WebAssembly) + IndexedDB, export/import of the .sqlite file
 src/lib/ai.ts        Claude via @anthropic-ai/sdk (streaming, server-side refusal fallback); others via
                      OpenAI-style streaming. Loaded on first use only.
+src/lib/sync*.ts     sync: the record-by-record merge, the encryption, and the client (auto-sync, retries)
+src/server/          the sync relay (sync-core.ts, unit-tested) and its Vercel Blob storage
+api/sync.ts          the Vercel Function serving /api/sync
 src/lib/coach.ts     the Sārathi's prompts, grounded in the canon and the bundled verses
 src/data/verses.json the cited passages, built from the UpaSārathi corpus by `npm run verses`
 ```

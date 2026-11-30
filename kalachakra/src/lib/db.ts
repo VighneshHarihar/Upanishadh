@@ -6,7 +6,8 @@ import { KOSHAS, type Boon, type Kosha } from "./canon.ts";
 import { EMPTY_STATE, type Aim, type CheckIn, type Deed, type Intention, type Review, type Vow, type WheelState } from "./engine.ts";
 
 export const APP_ID = "kalachakra";
-export const SCHEMA_VERSION = 1;
+/** 2 added sync_stamps (change times and deletions, for merging across devices). Version 1 files still open. */
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -84,6 +85,11 @@ CREATE TABLE IF NOT EXISTS reviews (
   at TEXT NOT NULL,
   PRIMARY KEY (week, kosha)
 );
+CREATE TABLE IF NOT EXISTS sync_stamps (
+  key TEXT PRIMARY KEY,         -- "v:<vow id>", "d:<deed id>", "c:<day>", "profile", ...
+  at INTEGER NOT NULL,          -- last change, ms since 1970
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 -- A convenience view for anyone exploring the file with SQL.
 CREATE VIEW IF NOT EXISTS daily_summary AS
   SELECT day,
@@ -103,6 +109,8 @@ const kosha = (x: SqlValue | undefined): Kosha => ((KOSHAS as string[]).includes
 export function ensureSchema(db: Database) {
   db.exec(SCHEMA);
   db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('app', ?), ('schema_version', ?)", [APP_ID, String(SCHEMA_VERSION)]);
+  // an older file being opened: its tables were just completed above, so it is now the current version
+  db.run("UPDATE meta SET value = ? WHERE key = 'schema_version' AND CAST(value AS INTEGER) < ?", [String(SCHEMA_VERSION), SCHEMA_VERSION]);
   db.run("INSERT OR IGNORE INTO profile (id, lifespan, onboarded) VALUES (1, 116, 0)");
 }
 
@@ -127,7 +135,7 @@ export function checkDb(db: Database) {
 export function writeState(db: Database, st: WheelState) {
   db.exec("BEGIN");
   try {
-    for (const t of ["vows", "deeds", "intentions", "checkins", "aims", "reviews"]) db.exec(`DELETE FROM ${t}`);
+    for (const t of ["vows", "deeds", "intentions", "checkins", "aims", "reviews", "sync_stamps"]) db.exec(`DELETE FROM ${t}`);
     db.run("UPDATE profile SET birth_year = ?, lifespan = ?, onboarded = ? WHERE id = 1", [st.profile.birthYear ?? null, st.profile.lifespan, b(st.profile.onboarded)]);
     const insert = (sql: string, rows: SqlValue[][]) => {
       if (!rows.length) return;
@@ -144,6 +152,7 @@ export function writeState(db: Database, st: WheelState) {
     insert("INSERT INTO checkins VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", Object.values(st.checkins).map((c) => [c.day, c.sattva, c.rajas, c.tamas, c.horses, c.reins, c.driver, c.sleep, c.ahara, b(c.damyata), b(c.datta), b(c.dayadhvam), c.witness ?? ""]));
     insert("INSERT INTO aims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", st.aims.map((a) => [a.id, a.title, a.boon, a.kosha, a.why ?? "", a.by, a.metric?.unit ?? null, a.metric?.current ?? null, a.metric?.target ?? null, a.metric?.growth ?? null, a.created, b(a.done)]));
     insert("INSERT INTO reviews VALUES (?,?,?,?,?)", st.reviews.flatMap((r) => Object.entries(r.notes).map(([k, v]) => [r.week, k, v?.learned ?? "", v?.adjust ?? "", r.at])));
+    insert("INSERT INTO sync_stamps VALUES (?,?,?)", Object.entries(st.stamps ?? {}).map(([k, v]) => [k, v.at, v.del ? 1 : 0]));
     db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('saved_at', ?)", [new Date().toISOString()]);
     db.exec("COMMIT");
   } catch (e) {
@@ -197,8 +206,11 @@ export function readState(db: Database): WheelState {
     rev.notes[kosha(r.kosha)] = { learned: String(r.learned), adjust: String(r.adjust) };
     byWeek.set(w, rev);
   }
+  const stamps: Record<string, { at: number; del?: 1 }> = {};
+  for (const r of rows(db, "SELECT * FROM sync_stamps")) stamps[String(r.key)] = r.deleted ? { at: Number(r.at), del: 1 } : { at: Number(r.at) };
   return {
     ...EMPTY_STATE,
+    ...(Object.keys(stamps).length ? { stamps } : {}),
     profile: { ...(p?.birth_year ? { birthYear: Number(p.birth_year) } : {}), lifespan: Number(p?.lifespan) === 100 ? 100 : 116, onboarded: Boolean(p?.onboarded) },
     vows, deeds, intentions, checkins, aims, reviews: [...byWeek.values()],
   };

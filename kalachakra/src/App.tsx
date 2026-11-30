@@ -38,6 +38,12 @@ export function App() {
 
   useEffect(() => {
     const fromHash = () => {
+      const join = location.hash.match(/^#join=([0-9A-Za-z-]+)/);
+      if (join) {
+        ui.startJoin(join[1]);
+        history.replaceState(null, "", "#settings"); // the code does not linger in the address bar
+        return;
+      }
       const h = location.hash.slice(1) as Tab;
       if (TABS.has(h) && h !== ui.get().tab) ui.go(h);
     };

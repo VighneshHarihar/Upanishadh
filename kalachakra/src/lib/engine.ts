@@ -86,6 +86,11 @@ export interface Profile {
   lifespan: 100 | 116;
   onboarded: boolean;
 }
+/** When a record last changed on any device; `del` marks a deletion so it can travel to other devices too. */
+export interface Stamp {
+  at: number;
+  del?: 1;
+}
 export interface WheelState {
   v: 1;
   profile: Profile;
@@ -95,6 +100,8 @@ export interface WheelState {
   checkins: Record<string, CheckIn>;
   aims: Aim[];
   reviews: Review[];
+  /** Change stamps per record key ("v:<id>", "d:<id>", "c:<day>", "profile", …), for merging across devices. */
+  stamps?: Record<string, Stamp>;
 }
 export const EMPTY_STATE: WheelState = { v: 1, profile: { lifespan: 116, onboarded: false }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [] };
 

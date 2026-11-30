@@ -9,13 +9,15 @@ import "./styles.css";
 import { App } from "./App";
 import { initPwa } from "./lib/pwa";
 import { initStore } from "./lib/store";
+import { initSync } from "./lib/sync";
 
 initPwa();
 // Open the on-device SQLite database first, then draw the app.
-initStore().finally(() =>
+initStore().finally(() => {
+  void initSync();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
     </StrictMode>,
-  ),
-);
+  );
+});

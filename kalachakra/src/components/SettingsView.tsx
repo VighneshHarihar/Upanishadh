@@ -8,6 +8,7 @@ import { promptInstall, useInstall } from "@/lib/pwa";
 import { ui } from "@/lib/ui";
 import { IconDownload, IconEye, IconEyeOff, IconExternal, IconTrash } from "./Icons";
 import { Cite } from "./bits";
+import { SyncPanel } from "./SyncPanel";
 
 export function SettingsView() {
   const ai = useAi();
@@ -88,6 +89,8 @@ export function SettingsView() {
         {install === "ios" && <p className="m-0 text-[13.5px] text-text-2">To install on iPhone or iPad: open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>}
         {install === "unavailable" && <p className="m-0 text-[13.5px] text-text-2">Open this page in Chrome, Edge or Safari on your phone to install it to the home screen. It works offline once loaded.</p>}
       </section>
+
+      <SyncPanel />
 
       <section className="wh-card">
         <div className="wh-h"><h3>Your data</h3><span className={`chip ${mode === "sqlite" ? "chip-accent" : ""}`}>{mode === "sqlite" ? "SQLite database" : "browser storage"}</span></div>

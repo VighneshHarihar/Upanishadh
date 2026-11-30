@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Vow, type WheelState, type Profile } from "./engine";
 import { sampleState } from "./sample";
 import { exportFile, importFile, openStore, persist } from "./persist";
+import { stampChanges } from "./sync-merge";
 
 let state: WheelState = EMPTY_STATE;
 const listeners = new Set<() => void>();
@@ -13,11 +14,19 @@ export async function initStore() {
   state = await openStore();
 }
 const load = () => state;
+const changeListeners = new Set<() => void>();
+/** Every local change is stamped (when, and whether it was a deletion) so devices can merge later. */
 function save(next: WheelState) {
-  state = next;
+  state = stampChanges(state, next, Date.now());
   persist(state);
   listeners.forEach((l) => l());
+  changeListeners.forEach((l) => l());
 }
+/** Called after a local edit (not after applying a sync), e.g. to schedule the next sync. */
+export const onLocalChange = (l: () => void) => {
+  changeListeners.add(l);
+  return () => changeListeners.delete(l);
+};
 const mut = (f: (s: WheelState) => WheelState) => save(f(load()));
 export const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -80,11 +89,21 @@ export const wheel = {
 
   saveReview: (r: Review) => mut((s) => ({ ...s, reviews: [...s.reviews.filter((x) => x.week !== r.week), r] })),
 
+  /** Replace the state with a merged copy from sync: its stamps are kept as they are, not restamped. */
+  applySynced: (next: WheelState) => {
+    state = next;
+    persist(state);
+    listeners.forEach((l) => l());
+  },
   /** The whole wheel as a file: the SQLite database itself (or JSON where SQLite is unavailable). */
   exportFile: () => exportFile(state),
   /** Replace everything with a backup file (.sqlite / .db, or an older .json). */
   importFile: async (file: File) => {
-    state = await importFile(file);
+    const prev = state;
+    // an import replaces everything; stamping it makes the replacement travel to synced devices too
+    state = stampChanges(prev, await importFile(file), Date.now());
+    persist(state);
     listeners.forEach((l) => l());
+    changeListeners.forEach((l) => l());
   },
 };

@@ -6,8 +6,10 @@ interface Ui {
   tab: Tab;
   verse: string | null;
   toast: { id: number; text: string; action?: { label: string; run: () => void } } | null;
+  /** A sync code arriving in a link (#join=…), waiting for the passphrase. */
+  joinCode: string | null;
 }
-let state: Ui = { tab: "now", verse: null, toast: null };
+let state: Ui = { tab: "now", verse: null, toast: null, joinCode: null };
 const listeners = new Set<() => void>();
 const set = (p: Partial<Ui>) => {
   state = { ...state, ...p };
@@ -35,6 +37,8 @@ export const ui = {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   },
   openVerse: (id: string) => set({ verse: id }),
+  startJoin: (code: string) => set({ joinCode: code, tab: "settings" }),
+  clearJoin: () => set({ joinCode: null }),
   closeVerse: () => set({ verse: null }),
   toast(text: string, action?: { label: string; run: () => void }, ms = 3500) {
     clearTimeout(toastTimer);
