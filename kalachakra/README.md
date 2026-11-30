@@ -56,6 +56,8 @@ Both hosts deploy the repository's production branch (usually `main`), so merge 
 
 **GitHub Pages or any sub-path:** build with the path as `BASE`, e.g. `BASE=/Upanishadh/ npm run build`, and publish `dist/`.
 
+**Live deployment:** https://kalachakra-eta.vercel.app is the Vercel project `kalachakra`, connected to this repository with Root Directory `kalachakra`. Pushes to the repository's production branch deploy to production automatically; pushes to other branches create preview deployments.
+
 **Sync needs a Vercel Blob store** connected to the project (it provides `BLOB_READ_WRITE_TOKEN`): `npx vercel blob create-store kalachakra-sync --access private`. Without one the app still works; only sync is unavailable. On other hosts, implement `SyncStorage` in `src/server/` for your storage.
 
 ## The database file
