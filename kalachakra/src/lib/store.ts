@@ -1,34 +1,21 @@
-// The Wheel's data, local-first: kept in this browser only (localStorage), exportable as a JSON file.
+// The wheel's state in memory, backed by the on-device SQLite database (./persist.ts). Reads are synchronous
+// for the UI; every change is saved to the database shortly after.
 import { useSyncExternalStore } from "react";
 import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Vow, type WheelState, type Profile } from "./engine";
 import { sampleState } from "./sample";
+import { exportFile, importFile, openStore, persist } from "./persist";
 
-const KEY = "kalachakra:wheel";
 let state: WheelState = EMPTY_STATE;
-let loaded = false;
 const listeners = new Set<() => void>();
 
-function load(): WheelState {
-  if (loaded || typeof window === "undefined") return state;
-  loaded = true;
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const j = JSON.parse(raw) as Partial<WheelState>;
-      if (j && j.v === 1) state = { ...EMPTY_STATE, ...j, profile: { ...EMPTY_STATE.profile, ...j.profile } };
-    }
-  } catch {
-    /* storage unavailable */
-  }
-  return state;
+/** Load the database before the first render. */
+export async function initStore() {
+  state = await openStore();
 }
+const load = () => state;
 function save(next: WheelState) {
   state = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    /* private mode: memory only */
-  }
+  persist(state);
   listeners.forEach((l) => l());
 }
 const mut = (f: (s: WheelState) => WheelState) => save(f(load()));
@@ -93,10 +80,11 @@ export const wheel = {
 
   saveReview: (r: Review) => mut((s) => ({ ...s, reviews: [...s.reviews.filter((x) => x.week !== r.week), r] })),
 
-  exportJson: () => JSON.stringify(load(), null, 1),
-  importJson: (text: string) => {
-    const j = JSON.parse(text) as WheelState;
-    if (!j || j.v !== 1 || !Array.isArray(j.vows) || !Array.isArray(j.deeds)) throw new Error("Not a Wheel export");
-    save({ ...EMPTY_STATE, ...j });
+  /** The whole wheel as a file: the SQLite database itself (or JSON where SQLite is unavailable). */
+  exportFile: () => exportFile(state),
+  /** Replace everything with a backup file (.sqlite / .db, or an older .json). */
+  importFile: async (file: File) => {
+    state = await importFile(file);
+    listeners.forEach((l) => l());
   },
 };

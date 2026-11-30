@@ -6,7 +6,7 @@
 
 - **Phone-first app.** Bottom tab bar (Today · Past · **Wheel** · Future · Sārathi), bottom sheets, safe areas for notches, haptics, light and dark themes; a side rail on tablets and desktops.
 - **Installable and offline.** Add it to your home screen from Chrome, Edge or Safari. Once loaded, everything except the AI works with no network.
-- **Private.** No account and no server. Your data stays in this browser (`localStorage`), with JSON export and import.
+- **Your data is a SQLite database.** Everything lives in a real SQLite database on the device (sql.js, kept in IndexedDB). *Export database* gives you that `.sqlite` file (through the share sheet on phones: Files, Drive, WhatsApp, email); *Import database* restores it on any device, and everything is back. No account and no server.
 - **Any AI, your own key.** Claude (through the official Anthropic SDK), OpenAI, Gemini, Groq, OpenRouter, Ollama, or any OpenAI-compatible endpoint. The key is stored on the device and sent straight to that provider.
 
 ## The screens
@@ -27,7 +27,7 @@ The menu (⋯) holds **Vows**, **The 26 flows** (every teaching with its verses 
 cd kalachakra
 npm install
 npm run dev        # http://localhost:5180
-npm test           # the engine's math, 14 tests
+npm test           # the engine's math and the SQLite round trip, 18 tests
 npm run build      # type-check + production build into dist/ (with the service worker)
 npm run preview    # serve dist/ at http://localhost:5181 to try install and offline
 ```
@@ -40,13 +40,31 @@ npm run preview    # serve dist/ at http://localhost:5181 to try install and off
 - **Netlify:** base directory `kalachakra`, build command `npm run build`, publish directory `kalachakra/dist`.
 - **GitHub Pages or any sub-path:** build with the path as `BASE`, e.g. `BASE=/Upanishadh/ npm run build`, and publish `dist/`.
 
+## The database file
+
+The export is an ordinary SQLite 3 file. Open it in [DB Browser for SQLite](https://sqlitebrowser.org), the `sqlite3` shell, Python or Datasette:
+
+| Table | One row per |
+| --- | --- |
+| `vows` | practice: sheath, inner/outer, cadence, minutes, ember, keystone, linked aim |
+| `deeds` | thing done: day, time, sheath, good (`shreyas`) or pleasant (`preyas`), minutes, vow, the knowledge/faith/attention flags |
+| `intentions` | saṅkalpa set for a day, and the deed that kept it |
+| `checkins` | evening check-in: guṇas, the chariot, sleep, intake, the three Da's, the witness line |
+| `aims` | aim: boon, sheath, target date, optional number and weekly growth |
+| `reviews` | weekly Bhṛgu review note, per sheath |
+| `profile`, `meta` | birth year and span; app id and schema version |
+
+`daily_summary` is a ready-made view (good deeds, pleasant deeds, minutes and vows kept per day). Your AI key is never written to the file. Importing older `.json` backups still works.
+
 ## How it is built
 
 ```
 src/lib/canon.ts     the 16 flows + 10 companions: teaching → verse ids → mechanism → formula
 src/lib/engine.ts    pure math (levels, heat, indices, correlations, moon and sun, Monte Carlo branches)
 src/lib/sample.ts    a deterministic 84-day sample life
-src/lib/store.ts     local-first state (localStorage), export/import
+src/lib/store.ts     in-memory state for the UI, saved through persist.ts after every change
+src/lib/db.ts        the SQLite schema and state <-> table mapping (pure, unit-tested)
+src/lib/persist.ts   sql.js (SQLite in WebAssembly) + IndexedDB, export/import of the .sqlite file
 src/lib/ai.ts        Claude via @anthropic-ai/sdk (streaming, server-side refusal fallback); others via
                      OpenAI-style streaming. Loaded on first use only.
 src/lib/coach.ts     the Sārathi's prompts, grounded in the canon and the bundled verses

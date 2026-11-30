@@ -42,7 +42,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,woff2,wasm}"],
         // Precache the Latin and Devanāgarī font subsets the app uses; other scripts load on demand.
         globIgnores: ["**/*-cyrillic*", "**/*-greek*", "**/*-vietnamese*"],
         navigateFallback: "index.html",

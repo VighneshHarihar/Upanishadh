@@ -1,8 +1,9 @@
 // Settings: the AI model and key, the life profile, installation, and your data.
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { PROVIDERS, PROVIDER_ORDER, baseFor, isConnected, saveAi, useAi, type ProviderId } from "@/lib/settings";
 import { useWheel, wheel } from "@/lib/store";
-import { dayKey } from "@/lib/engine";
+import { saveBackup, pickBackup } from "@/lib/backup";
+import { lastSavedAt, onSaved, storageMode } from "@/lib/persist";
 import { promptInstall, useInstall } from "@/lib/pwa";
 import { ui } from "@/lib/ui";
 import { IconDownload, IconEye, IconEyeOff, IconExternal, IconTrash } from "./Icons";
@@ -18,7 +19,9 @@ export function SettingsView() {
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [by, setBy] = useState(state.profile.birthYear ? String(state.profile.birthYear) : "");
-  const file = useRef<HTMLInputElement>(null);
+  const mode = storageMode();
+  const [saved, setSaved] = useState(lastSavedAt());
+  useEffect(() => onSaved(setSaved) as () => void, []);
   const choose = (id: ProviderId) => { saveAi({ provider: id, model: PROVIDERS[id].defaultModel }); setModels(null); setStatus(null); };
   const test = async () => {
     setBusy(true); setStatus(null);
@@ -87,15 +90,20 @@ export function SettingsView() {
       </section>
 
       <section className="wh-card">
-        <div className="wh-h"><h3>Your data</h3><span className="sub">only on this device</span></div>
-        <p className="m-0 mb-3 text-[13.5px] text-text-3">{state.vows.length} vows · {state.deeds.length} deeds · {Object.keys(state.checkins).length} check-ins. Export a backup now and then: clearing the browser's site data erases it.</p>
+        <div className="wh-h"><h3>Your data</h3><span className={`chip ${mode === "sqlite" ? "chip-accent" : ""}`}>{mode === "sqlite" ? "SQLite database" : "browser storage"}</span></div>
+        <p className="m-0 mb-3 text-[13.5px] text-text-3">
+          {state.vows.length} vows · {state.deeds.length} deeds · {Object.keys(state.checkins).length} check-ins · {state.aims.length} aims.{" "}
+          {mode === "sqlite"
+            ? <>Everything lives in a SQLite database on this device{saved ? `, saved ${new Date(saved).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}. Export it as a <b>.sqlite</b> file to keep a backup or move to a new phone; import that file and everything is back. The file opens in any SQLite tool too.</>
+            : <>SQLite is not available in this browser, so the wheel is kept in browser storage and exports as JSON.</>}
+        </p>
         <div className="flex flex-wrap gap-2">
-          <button className="btn btn-sm" onClick={() => { const b = new Blob([wheel.exportJson()], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `kalachakra-${dayKey()}.json`; a.click(); URL.revokeObjectURL(a.href); }}><IconDownload size={14} /> Export backup</button>
-          <button className="btn btn-sm" onClick={() => file.current?.click()}>Import backup</button>
-          <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { wheel.importJson(await f.text()); ui.toast("Backup imported."); } catch (err) { ui.toast((err as Error).message); } e.target.value = ""; }} />
+          <button className="btn btn-sm btn-accent" onClick={() => saveBackup()}><IconDownload size={14} /> Export {mode === "sqlite" ? "database" : "backup"}</button>
+          <button className="btn btn-sm" onClick={() => { if (!state.deeds.length || confirm("Importing replaces everything on this device with the backup. Continue?")) pickBackup(() => ui.go("now")); }}>Import database</button>
           <button className="btn btn-sm" onClick={() => { if (confirm("Replace your wheel with the 84-day sample life? Export first if you want to keep yours.")) { wheel.loadSample(); ui.go("now"); } }}>Load sample life</button>
           <button className="btn btn-sm btn-ghost text-preyas" onClick={() => { if (confirm("Erase every vow, deed and check-in on this device? This cannot be undone.")) { wheel.reset(); ui.go("now"); } }}><IconTrash size={14} /> Erase all</button>
         </div>
+        <p className="mb-0 mt-3 text-[12px] text-text-4">Your AI key is never put in the database file. Clearing this site's data in the browser erases the database: export now and then.</p>
       </section>
 
       <section className="wh-card">

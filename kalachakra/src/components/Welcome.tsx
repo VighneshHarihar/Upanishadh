@@ -1,6 +1,7 @@
 // First launch: what the app is, in four lines, and two ways in.
 import { wheel } from "@/lib/store";
 import { ui } from "@/lib/ui";
+import { pickBackup } from "@/lib/backup";
 import { WheelMark } from "./Icons";
 import { Cite } from "./bits";
 
@@ -26,8 +27,9 @@ export function Welcome() {
       <div className="mt-7 flex w-full flex-col gap-2.5">
         <button className="btn btn-accent btn-lg w-full" onClick={() => { wheel.setProfile({ onboarded: true }); ui.go("vows"); }}>Choose my first vows</button>
         <button className="btn btn-lg w-full" onClick={() => { wheel.loadSample(); ui.go("now"); }}>Explore a sample life first</button>
+        <button className="btn btn-ghost w-full" onClick={() => pickBackup(() => ui.go("now"))}>Restore from a backup (.sqlite)</button>
       </div>
-      <p className="m-0 mt-5 text-[12.5px] text-text-4">Everything stays on this device. Works offline. No account.</p>
+      <p className="m-0 mt-5 text-[12.5px] text-text-4">Everything stays on this device, in a SQLite database you can export. Works offline. No account.</p>
     </div>
   );
 }
