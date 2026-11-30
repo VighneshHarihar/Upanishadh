@@ -58,7 +58,7 @@ export function TopNav() {
           {LINKS.map((l) => {
             const on = isOn(path, l.href);
             return (
-              <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} title={l.title}>
+              <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} title={l.title} className="whitespace-nowrap">
                 <l.icon size={15} />
                 {l.label}
               </Link>

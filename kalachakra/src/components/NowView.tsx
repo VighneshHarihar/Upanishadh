@@ -1,0 +1,353 @@
+// Prāṇa, the hub (ChU 7.15.1): today. Saṅkalpa → karma, the evening check-in, and the charioteer's reading.
+import { useMemo, useRef, useState } from "react";
+import { KOSHA, KOSHAS, type Kosha } from "@/lib/canon";
+import { advise, base, type Trace, gunaAdvice, multiplier, normalizeGuna, potency, vowStats, FULL_MULT, type CheckIn, type Deed, type Indices, type Quality, type Sphere, type Vow, type WheelState } from "@/lib/engine";
+import { wheel } from "@/lib/store";
+import { haptic } from "@/lib/ui";
+import { IconCheck, IconPlus, IconTrash } from "@/components/Icons";
+import { Cite, KDot, KoshaPicker, Moon, Radar, Sheet, Stat, pct } from "./bits";
+
+export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; today: string; ix: Indices; tr: Trace; onGo: (tab: "vows" | "sarathi" | "wheel") => void }) {
+  const [sheet, setSheet] = useState<null | { vow?: Vow; intentionId?: string; title?: string; kosha?: Kosha; sphere?: Sphere }>(null);
+  const [newInt, setNewInt] = useState("");
+  const [newK, setNewK] = useState<Kosha>("vijnana");
+  const vows = state.vows.filter((v) => !v.archived);
+  const stats = useMemo(() => vows.map((v) => vowStats(state, v, today)), [state, today, vows]);
+  const ints = state.intentions.filter((i) => i.day === today);
+  const todays = state.deeds.filter((d) => d.day === today);
+  const unplanned = todays.filter((d) => !d.vowId && !ints.some((i) => i.deedId === d.id));
+  const ordered = [...stats].sort((a, b) => Number(b.vow.keystone ?? 0) - Number(a.vow.keystone ?? 0) || Number(a.keptToday) - Number(b.keptToday) || KOSHAS.indexOf(a.vow.kosha) - KOSHAS.indexOf(b.vow.kosha));
+  const advice = useMemo(() => advise(state, today, ix).slice(0, 4), [state, today, ix]);
+  const hour = new Date().getHours();
+  const greet = hour < 5 ? "Still night." : hour < 12 ? "Uttiṣṭhata. Arise, awake." : hour < 17 ? "The day is prāṇa." : "Evening: the watching bird.";
+  const planned = vows.length + ints.length;
+  const doneCount = stats.filter((s) => s.keptToday).length + ints.filter((i) => i.deedId).length;
+
+  const ember = (v: Vow) => { haptic(); return wheel.logDeed({ day: today, title: v.ember, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", minutes: 0, vowId: v.id, planned: true, ember: true }); };
+  const undo = (vowId: string) => {
+    const d = [...todays].reverse().find((x) => x.vowId === vowId);
+    if (d) wheel.removeDeed(d.id);
+  };
+
+  const last = tr.points[tr.points.length - 1];
+  return (
+    <div>
+      <button className="wh-card wh-hub mb-[14px] w-full text-left" onClick={() => onGo("wheel")} aria-label="Open the wheel">
+        <div className="min-w-0">
+          <p className="wh-label m-0">Pūrṇatā · wholeness</p>
+          <div className="mt-1 flex items-baseline gap-2"><span className="num font-serif text-[46px] leading-none">{Math.round(ix.purnata)}</span><span className="text-[13px] text-text-3">/ 100</span></div>
+          <div className="mt-3 space-y-1">
+            {KOSHAS.map((k) => (
+              <div key={k} className="grid grid-cols-[62px_1fr_22px] items-center gap-2 text-[11.5px] text-text-3">
+                <span className="inline-flex items-center gap-1.5"><KDot k={k} size={7} />{KOSHA[k].en}</span>
+                <span className="h-[5px] overflow-hidden rounded bg-surface-3"><i className="block h-full rounded" style={{ width: `${last?.level[k] ?? 0}%`, background: KOSHA[k].color }} /></span>
+                <span className="num text-right">{Math.round(last?.level[k] ?? 0)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="w-[128px] flex-none sm:w-[150px]">{last && <Radar level={last.level} labels={false} size={150} />}</div>
+      </button>
+
+      <div className="wh-card">
+        <div className="wh-h">
+          <div>
+            <p className="wh-label m-0">Prāṇa · now</p>
+            <h3 className="mt-1">{greet}</h3>
+          </div>
+          <span className="sub num">{doneCount} of {planned} kept today</span>
+        </div>
+        <p className="m-0 mb-4 text-[13.5px] text-text-3">
+          What you desire, you resolve; what you resolve, you do; what you do, you become <Cite id="BU_4.4.5" />. Tick a vow to log it, or keep only its ember on a hard day <Cite id="ChU_6.7.5" />.
+        </p>
+
+        {!vows.length && (
+          <div className="wh-empty">
+            <p className="m-0 mb-3">No vows yet. A wheel turns from the hub outwards.</p>
+            <button className="btn btn-accent" onClick={() => onGo("vows")}>Choose your first vows</button>
+          </div>
+        )}
+
+        {ordered.map((s) => {
+          const v = s.vow;
+          const done = todays.filter((d) => d.vowId === v.id);
+          const full = done.find((d) => !d.ember);
+          return (
+            <div key={v.id} className="wh-row" data-done={s.keptToday ? "1" : undefined}>
+              <button className="wh-check" aria-pressed={s.keptToday} aria-label={s.keptToday ? `Undo ${v.title}` : `Log ${v.title}`} onClick={() => (s.keptToday ? undo(v.id) : setSheet({ vow: v }))}>
+                {s.keptToday && <IconCheck size={16} />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="t truncate">{v.keystone && <span className="chip chip-gold mr-2 !text-[11px]" title="Eka-vrata: your one keystone vow (BU 1.5.23)">keystone</span>}{v.title}</div>
+                <div className="s flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5"><KDot k={v.kosha} /> {KOSHA[v.kosha].en}</span>
+                  <span title="Tapas: heat of this vow, 0–100 (half-life 7 days)">heat {Math.round(s.heat)}°</span>
+                  {s.streak > 1 && <span>{s.streak}-day thread</span>}
+                  {done.length > 0 && <span className="text-accent">{full ? `×${multiplier(full).toFixed(2)} potency` : "ember kept"}</span>}
+                  {s.fatigue && <span className="text-preyas">fatigue: halve it</span>}
+                </div>
+              </div>
+              <Moon kala={s.kala} size={26} title={`Mastery ${s.kala}/16 kalās`} />
+              {!s.keptToday && <button className="btn btn-sm btn-ghost !px-2.5" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
+            </div>
+          );
+        })}
+
+        {ints.map((i) => (
+          <div key={i.id} className="wh-row" data-done={i.deedId ? "1" : undefined}>
+            <button className="wh-check" aria-pressed={Boolean(i.deedId)} aria-label={i.deedId ? `Undo ${i.title}` : `Done: ${i.title}`} onClick={() => (i.deedId ? wheel.removeDeed(i.deedId) : setSheet({ intentionId: i.id, title: i.title, kosha: i.kosha, sphere: i.sphere }))}>
+              {i.deedId && <IconCheck size={16} />}
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="t truncate">{i.title}</div>
+              <div className="s"><span className="inline-flex items-center gap-1.5"><KDot k={i.kosha} /> {KOSHA[i.kosha].en} · saṅkalpa for today</span></div>
+            </div>
+            <button className="btn btn-ghost btn-icon" aria-label="Remove intention" onClick={() => wheel.removeIntention(i.id)}><IconTrash size={15} /></button>
+          </div>
+        ))}
+
+        <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!newInt.trim()) return; wheel.addIntention({ day: today, title: newInt.trim(), kosha: newK, sphere: KOSHA[newK].sphere }); setNewInt(""); }}>
+          <input className="wh-input min-w-[200px] flex-1" placeholder="Add a saṅkalpa for today…" value={newInt} onChange={(e) => setNewInt(e.target.value)} aria-label="New intention" />
+          <select className="wh-select !w-auto" value={newK} onChange={(e) => setNewK(e.target.value as Kosha)} aria-label="Sheath">
+            {KOSHAS.map((k) => <option key={k} value={k}>{KOSHA[k].en}</option>)}
+          </select>
+          <button className="btn" type="submit"><IconPlus size={15} /> Intend</button>
+        </form>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <button className="btn btn-accent" onClick={() => setSheet({})}><IconPlus size={15} /> Log a deed</button>
+          <span className="text-[12.5px] text-text-3">Something good you did on impulse, or something pleasant you gave in to. Honesty makes the wheel true.</span>
+        </div>
+        {unplanned.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {unplanned.map((d) => (
+              <span key={d.id} className={`chip ${d.quality === "preyas" ? "chip-preyas" : ""}`}>
+                <KDot k={d.kosha} /> {d.title}
+                <button className="ml-1 opacity-60 hover:opacity-100" aria-label={`Remove ${d.title}`} onClick={() => wheel.removeDeed(d.id)}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="wh-card">
+        <div className="wh-h"><h3>Your indices</h3><span className="sub">each one is a teaching made measurable</span></div>
+        <div className="wh-stats">
+          <Stat name="Pūrṇatā" value={`${Math.round(ix.purnata)}`} unit="/100" frac={ix.purnata / 100} refs={["TU_2.2"]} desc="Wholeness: geometric mean of the five sheaths." />
+          <Stat name="Sārathi" value={ix.sarathi === null ? "–" : `${Math.round(ix.sarathi)}`} frac={ix.sarathi === null ? null : ix.sarathi / 100} refs={["KaU_1.3.9"]} desc={`Follow-through ${pct(ix.followThrough)}% × your chariot.`} />
+          <Stat name="Dhīra" value={pct(ix.dhira)} unit="%" frac={ix.dhira} refs={["KaU_1.2.2"]} desc="Share of the good over the pleasant, 7 days." />
+          <Stat name="Vidyā·Avidyā" value={ix.balance === null ? "–" : ix.balance.toFixed(2)} frac={ix.balance} refs={["IU_11"]} desc={ix.balance === null ? "Balance of inner and outer." : ix.outer > ix.inner * 1.2 ? "Leaning outer: add inner work." : ix.inner > ix.outer * 1.2 ? "Leaning inner: add outer work." : "Inner and outer together."} />
+          <Stat name="Niṣṭhā" value={pct(ix.nishtha)} unit="%" frac={ix.nishtha} refs={["ChU_7.21.1"]} desc="Steadfastness: days with a good deed, of 21." />
+          <Stat name="Tapas" value={ix.heat === null ? "–" : `${Math.round(ix.heat)}°`} frac={ix.heat === null ? null : ix.heat / 100} refs={["PU_1.2"]} desc="Average heat of your vows." />
+        </div>
+        <Funnel ix={ix} />
+      </div>
+
+      <CheckInCard key={`${today}:${state.checkins[today] ? "saved" : "new"}`} state={state} today={today} />
+
+      <div className="wh-card">
+        <div className="wh-h"><h3>The charioteer's reading</h3><button className="btn btn-sm" onClick={() => onGo("sarathi")}>Ask the AI Sārathi</button></div>
+        {advice.length ? (
+          <ul className="m-0 list-none space-y-3 p-0">
+            {advice.map((a) => (
+              <li key={a.id} className="flex gap-3 text-[14.5px] leading-relaxed text-text-2">
+                <span className="mt-2 h-1.5 w-1.5 flex-none rounded-full bg-accent" />
+                <span>{a.text} <Cite id={a.ref} /></span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted m-0">Nothing to correct. Keep the thread.</p>}
+        <p className="mb-0 mt-3 text-[12px] text-text-4">These rules run on this device and need no key. The AI Sārathi goes deeper with any model you connect.</p>
+      </div>
+
+      <DeedSheet key={sheet ? JSON.stringify(sheet) : "x"} open={Boolean(sheet)} onClose={() => setSheet(null)} today={today} preset={sheet ?? {}} />
+    </div>
+  );
+}
+
+function Funnel({ ix }: { ix: Indices }) {
+  const f = ix.funnel;
+  const rows = [
+    { k: "Āśā", en: "open aims", v: f.aims, ref: "ChU_7.14.1" },
+    { k: "Kratu", en: "intended this week", v: f.intended, ref: "BU_4.4.5" },
+    { k: "Karma", en: "kept as intended", v: f.done, ref: "ChU_7.21.1" },
+    { k: "Svabhāva", en: "good on impulse", v: f.impulse, ref: "BU_4.4.5" },
+    { k: "Preyas", en: "pleasant indulgences", v: f.preyas, ref: "KaU_1.2.1" },
+  ];
+  const max = Math.max(1, ...rows.map((r) => r.v));
+  return (
+    <div className="mt-5">
+      <p className="wh-label mb-2">The pipeline of becoming · 7 days</p>
+      <div className="space-y-1.5">
+        {rows.map((r) => (
+          <div key={r.k} className="grid grid-cols-[110px_1fr_36px] items-center gap-3 text-[13px] sm:grid-cols-[170px_1fr_36px]">
+            <span className="truncate text-text-2"><b className="font-semibold">{r.k}</b> <span className="text-text-3">{r.en}</span></span>
+            <span className="h-[14px] overflow-hidden rounded-[4px] bg-surface-3"><i className="block h-full rounded-[4px]" style={{ width: `${(r.v / max) * 100}%`, background: r.k === "Preyas" ? "var(--preyas)" : "var(--accent)", opacity: r.k === "Preyas" ? 0.8 : 0.4 + (0.6 * (rows.length - rows.indexOf(r))) / rows.length }} /></span>
+            <span className="num text-right text-text-2">{r.v}</span>
+          </div>
+        ))}
+      </div>
+      {f.intended > 0 && <p className="mb-0 mt-2 text-[12.5px] text-text-3">Conversion from intention to deed: <b className="text-text-2">{Math.round((f.done / f.intended) * 100)}%</b>. Where the bars narrow is where potential leaks.</p>}
+    </div>
+  );
+}
+
+function DeedSheet({ open, onClose, today, preset }: { open: boolean; onClose: () => void; today: string; preset: { vow?: Vow; intentionId?: string; title?: string; kosha?: Kosha; sphere?: Sphere } }) {
+  const v = preset.vow;
+  const [title, setTitle] = useState(v?.title ?? preset.title ?? "");
+  const [kosha, setKosha] = useState<Kosha>(v?.kosha ?? preset.kosha ?? "anna");
+  const [quality, setQuality] = useState<Quality>("shreyas");
+  const [minutes, setMinutes] = useState(v?.minutes ?? 20);
+  const [m, setM] = useState({ vidya: false, shraddha: false, upanishad: false });
+  const planned = Boolean(v || preset.intentionId);
+  const draft: Deed = { id: "", day: today, at: "", title, kosha, sphere: v?.sphere ?? preset.sphere ?? KOSHA[kosha].sphere, quality, minutes, vowId: v?.id, planned, ...m };
+  const pot = potency(draft);
+  const save = () => {
+    if (!title.trim()) return;
+    const { id: _i, at: _a, ...rest } = draft;
+    const d = { ...rest, title: title.trim() };
+    if (preset.intentionId) wheel.completeIntention(preset.intentionId, d);
+    else wheel.logDeed(d);
+    haptic(18);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={v ? "Keep the vow" : preset.intentionId ? "Saṅkalpa kept" : "Log a deed"}>
+      <div className="space-y-4">
+        <label className="wh-field"><span>What did you do?</span><input className="wh-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Ran 5 km" /></label>
+        {!v && <div className="wh-field"><span>Sheath</span><KoshaPicker value={kosha} onChange={setKosha} /></div>}
+        {!planned && (
+          <div className="wh-field">
+            <span>The good or the pleasant? <Cite id="KaU_1.2.2" /></span>
+            <div className="wh-pills">
+              <button type="button" aria-pressed={quality === "shreyas"} onClick={() => setQuality("shreyas")}>Śreyas: good, even if hard</button>
+              <button type="button" aria-pressed={quality === "preyas"} onClick={() => setQuality("preyas")}>Preyas: pleasant now, costly later</button>
+            </div>
+          </div>
+        )}
+        <label className="wh-field">
+          <span>Minutes: <b className="num text-text">{minutes}</b> (0 for a yes/no act)</span>
+          <input type="range" className="wh-range" min={0} max={180} step={5} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
+        </label>
+        {quality === "shreyas" && (
+          <div className="wh-field">
+            <span>Was it done with… <Cite id="ChU_1.1.10" /></span>
+            <div className="wh-mult">
+              {([["vidya", "Knowledge", "I knew why I did it"], ["shraddha", "Faith", "I believed in it"], ["upanishad", "Attention", "I was fully present"]] as const).map(([k, b, s]) => (
+                <button key={k} type="button" aria-pressed={m[k]} onClick={() => setM({ ...m, [k]: !m[k] })}><b>{b}</b><span>{s}</span></button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
+          <span className="text-[13px] text-text-3">Potency <span className="num">{base(minutes).toFixed(2)}{quality === "shreyas" ? ` × ${multiplier(m).toFixed(2)}` : ` × −0.6`}</span></span>
+          <b className={`num font-serif text-[22px] ${pot < 0 ? "text-preyas" : "text-accent"}`}>{pot >= 0 ? "+" : ""}{pot.toFixed(2)}</b>
+        </div>
+        {quality === "shreyas" && multiplier(m) < FULL_MULT && <p className="m-0 text-[12.5px] text-text-3">The same act done with knowledge, faith and attention is {FULL_MULT.toFixed(2)}× as potent.</p>}
+        <div className="flex justify-end gap-2">
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-accent" onClick={save} disabled={!title.trim()}>Log it</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+const DEFAULT_CI = (day: string): CheckIn => ({ day, sattva: 34, rajas: 33, tamas: 33, horses: 3, reins: 3, driver: 3, sleep: 7, ahara: 3, damyata: false, datta: false, dayadhvam: false, witness: "" });
+
+function CheckInCard({ state, today }: { state: WheelState; today: string }) {
+  const saved = state.checkins[today];
+  const [c, setC] = useState<CheckIn>(saved ?? DEFAULT_CI(today));
+  const [dirty, setDirty] = useState(false);
+  const set = (p: Partial<CheckIn>) => { setC({ ...c, ...p }); setDirty(true); };
+  const g = gunaAdvice(c);
+  return (
+    <div className="wh-card">
+      <div className="wh-h"><h3>Evening check-in</h3><span className="sub">{saved ? (dirty ? "unsaved changes" : "saved for today") : "two minutes, once a day"}</span></div>
+      <div className="grid gap-5 md:grid-cols-[minmax(0,240px)_1fr]">
+        <div>
+          <p className="wh-label mb-1">Today's state <Cite id="MaiU_5.5" /></p>
+          <div className="mx-auto max-w-[260px]"><GunaTriangle value={c} onChange={(x) => set(x)} /></div>
+          <p className="m-0 mt-1 text-[12.5px] leading-snug text-text-3">{g.text}</p>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <p className="wh-label mb-2">The chariot <Cite id="KaU_1.3.3" /></p>
+            {([["horses", "Horses: senses", "wild", "well-trained"], ["reins", "Reins: mind", "slack", "steady"], ["driver", "Driver: intellect", "asleep", "clear"]] as const).map(([k, l, lo, hi]) => (
+              <div key={k} className="mb-2 grid grid-cols-[96px_1fr] items-center gap-2 text-[13px] sm:grid-cols-[132px_1fr]">
+                <span className="text-text-2">{l}</span>
+                <div className="wh-pills !flex-nowrap !gap-1" role="group" aria-label={l}>
+                  {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className="!h-8 !w-8 !justify-center !px-0 sm:!w-9" aria-pressed={c[k] === n} onClick={() => set({ [k]: n })} title={n === 1 ? lo : n === 5 ? hi : undefined}>{n}</button>)}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="wh-field"><span>Sleep last night: <b className="num text-text">{c.sleep} h</b></span><input type="range" className="wh-range" min={3} max={11} step={0.5} value={c.sleep} onChange={(e) => set({ sleep: Number(e.target.value) })} /></label>
+            <label className="wh-field"><span>Purity of intake (food, media, company): <b className="num text-text">{c.ahara}/5</b> <Cite id="ChU_7.26.2" /></span><input type="range" className="wh-range" min={1} max={5} step={1} value={c.ahara} onChange={(e) => set({ ahara: Number(e.target.value) })} /></label>
+          </div>
+          <div>
+            <p className="wh-label mb-2">The thunder's three Da's <Cite id="BU_5.2.3" /></p>
+            <div className="wh-pills">
+              {([["damyata", "Dāmyata: I restrained"], ["datta", "Datta: I gave"], ["dayadhvam", "Dayadhvam: I was kind"]] as const).map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={c[k]} onClick={() => set({ [k]: !c[k] })}>{c[k] && <IconCheck size={13} />}{l}</button>
+              ))}
+            </div>
+          </div>
+          <label className="wh-field"><span>The watching bird: one sentence about today, seen from outside <Cite id="MuU_3.1.1" /></span><input className="wh-input" value={c.witness} onChange={(e) => set({ witness: e.target.value })} placeholder="e.g. Noticed the urge to scroll, and let it pass." /></label>
+          <div className="flex justify-end"><button className="btn btn-accent" onClick={() => { wheel.setCheckIn({ ...c, ...normalizeGuna(c.sattva, c.rajas, c.tamas), day: today }); setDirty(false); }}>{saved ? "Update check-in" : "Save check-in"}</button></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Drag a point inside the triangle of sattva (top), rajas (right), tamas (left). */
+export function GunaTriangle({ value, onChange, trail }: { value: { sattva: number; rajas: number; tamas: number }; onChange?: (v: { sattva: number; rajas: number; tamas: number }) => void; trail?: { sattva: number; rajas: number; tamas: number }[] }) {
+  const svg = useRef<SVGSVGElement>(null);
+  const W = 240, H = 214;
+  const S = [W / 2, 18] as const, Rj = [W - 16, H - 26] as const, Tm = [16, H - 26] as const;
+  const toXY = (g: { sattva: number; rajas: number; tamas: number }) => {
+    const n = normalizeGuna(g.sattva, g.rajas, g.tamas);
+    return [(S[0] * n.sattva + Rj[0] * n.rajas + Tm[0] * n.tamas) / 100, (S[1] * n.sattva + Rj[1] * n.rajas + Tm[1] * n.tamas) / 100] as const;
+  };
+  const fromXY = (x: number, y: number) => {
+    const det = (Rj[1] - Tm[1]) * (S[0] - Tm[0]) + (Tm[0] - Rj[0]) * (S[1] - Tm[1]);
+    let a = ((Rj[1] - Tm[1]) * (x - Tm[0]) + (Tm[0] - Rj[0]) * (y - Tm[1])) / det;
+    let b = ((Tm[1] - S[1]) * (x - Tm[0]) + (S[0] - Tm[0]) * (y - Tm[1])) / det;
+    a = Math.max(0, a); b = Math.max(0, b);
+    let c = 1 - a - b;
+    if (c < 0) { const t = a + b; a /= t; b /= t; c = 0; }
+    return { sattva: a * 100, rajas: b * 100, tamas: c * 100 };
+  };
+  const drag = (e: React.PointerEvent) => {
+    if (!onChange || (e.type === "pointermove" && e.buttons === 0)) return;
+    const r = svg.current!.getBoundingClientRect();
+    onChange(fromXY(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H));
+  };
+  const [px, py] = toXY(value);
+  const n = normalizeGuna(value.sattva, value.rajas, value.tamas);
+  const nudge = (k: "sattva" | "rajas" | "tamas", d: number) => {
+    const v = { ...n, [k]: Math.max(0, Math.min(100, n[k] + d)) };
+    onChange?.(normalizeGuna(v.sattva, v.rajas, v.tamas));
+  };
+  return (
+    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={`w-full ${onChange ? "wh-guna" : ""}`} onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag(e); }} onPointerMove={drag}
+      role={onChange ? "slider" : "img"} tabIndex={onChange ? 0 : undefined} aria-label={`Guṇas: sattva ${Math.round(n.sattva)}, rajas ${Math.round(n.rajas)}, tamas ${Math.round(n.tamas)}`}
+      aria-valuetext={`sattva ${Math.round(n.sattva)}%, rajas ${Math.round(n.rajas)}%, tamas ${Math.round(n.tamas)}%`}
+      onKeyDown={(e) => { if (e.key === "ArrowUp") nudge("sattva", 5); else if (e.key === "ArrowRight") nudge("rajas", 5); else if (e.key === "ArrowLeft") nudge("tamas", 5); else if (e.key === "ArrowDown") nudge("sattva", -5); else return; e.preventDefault(); }}>
+      <polygon points={`${S.join(",")} ${Rj.join(",")} ${Tm.join(",")}`} fill="var(--surface-2)" stroke="var(--line-3)" strokeWidth={1.2} />
+      {[1 / 3, 2 / 3].map((t) => (
+        <g key={t} stroke="var(--line)" fill="none">
+          <polyline points={`${Tm[0] + (S[0] - Tm[0]) * t},${Tm[1] + (S[1] - Tm[1]) * t} ${Rj[0] + (S[0] - Rj[0]) * t},${Rj[1] + (S[1] - Rj[1]) * t}`} />
+        </g>
+      ))}
+      {trail && trail.length > 1 && <polyline points={trail.map((g) => toXY(g).join(",")).join(" ")} fill="none" stroke="var(--text-4)" strokeWidth={1.2} strokeDasharray="2 3" />}
+      {trail?.map((g, i) => { const [x, y] = toXY(g); return <circle key={i} cx={x} cy={y} r={2.6} fill="var(--text-3)" opacity={0.25 + (0.75 * i) / trail.length} />; })}
+      <text x={S[0]} y={S[1] - 6} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="var(--text-2)">Sattva {Math.round(n.sattva)}</text>
+      <text x={Rj[0]} y={Rj[1] + 18} textAnchor="end" fontSize={11.5} fontWeight={600} fill="var(--text-2)">Rajas {Math.round(n.rajas)}</text>
+      <text x={Tm[0]} y={Tm[1] + 18} textAnchor="start" fontSize={11.5} fontWeight={600} fill="var(--text-2)">Tamas {Math.round(n.tamas)}</text>
+      <circle cx={px} cy={py} r={9} fill="var(--accent)" stroke="var(--surface)" strokeWidth={3} />
+    </svg>
+  );
+}

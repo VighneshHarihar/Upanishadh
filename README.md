@@ -86,6 +86,10 @@ and an open alignment harness that tests whether an AI model picks the pleasant 
 - **AI chant** for passages without a recording: [Vāgdhenu](https://prathosh.in/vagdhenu/) by Prof. Prathosh A P (IISc Bengaluru), running **100 % in the browser** on WebGPU and always labelled as AI.
 - **Listen to the translation or commentary**: Piper neural TTS streamed sentence by sentence on the device. **Zero servers, zero API cost.**
 
+### Kālacakra, the Wheel of Becoming (separate app)
+
+A standalone, installable PWA in [`kalachakra/`](kalachakra/): a practical potential tracker built on the Upanishads, with a time wheel of past, present and future, Monte Carlo branches, and an AI charioteer. It has its own build and deploy; see its README.
+
 ### Testing an AI
 
 - **Recorded runs** you can replay and compare, plus live runs with your own key in the browser.
