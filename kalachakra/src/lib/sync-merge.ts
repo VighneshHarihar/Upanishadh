@@ -2,9 +2,10 @@
 // "c:<day>", "profile", …) and a stamp: when it last changed, and whether that change was a deletion.
 // For each key the newer stamp wins, so edits made on two devices both survive, a deletion travels like an
 // edit, and when the same record changed on both, the most recent change is kept.
-import { EMPTY_STATE, type Aim, type CheckIn, type Deed, type Intention, type Profile, type Review, type Stamp, type Vow, type WheelState } from "./engine.ts";
+import { EMPTY_STATE, type Activity, type Aim, type CheckIn, type Deed, type Intention, type Profile, type Review, type Span, type Stamp, type Vow, type WheelState } from "./engine.ts";
+import { repair } from "./thread.ts";
 
-type Rec = Vow | Deed | Intention | CheckIn | Aim | Review | Profile;
+type Rec = Vow | Deed | Intention | CheckIn | Aim | Review | Profile | Activity | Span;
 
 /** Every record of a state, by key. */
 export function records(s: WheelState): Map<string, Rec> {
@@ -16,11 +17,13 @@ export function records(s: WheelState): Map<string, Rec> {
   for (const c of Object.values(s.checkins)) m.set(`c:${c.day}`, c);
   for (const a of s.aims) m.set(`a:${a.id}`, a);
   for (const r of s.reviews) m.set(`r:${r.week}`, r);
+  for (const k of s.activities ?? []) m.set(`k:${k.id}`, k);
+  for (const x of s.spans ?? []) m.set(`s:${x.id}`, x);
   return m;
 }
 
 function build(recs: Map<string, Rec>, stamps: Record<string, Stamp>): WheelState {
-  const st: WheelState = { ...EMPTY_STATE, profile: { ...EMPTY_STATE.profile }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [], stamps };
+  const st: WheelState = { ...EMPTY_STATE, profile: { ...EMPTY_STATE.profile }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [], activities: [], spans: [], stamps };
   for (const [k, r] of recs) {
     const kind = k === "profile" ? "profile" : k.slice(0, 2);
     if (kind === "profile") st.profile = r as Profile;
@@ -30,6 +33,8 @@ function build(recs: Map<string, Rec>, stamps: Record<string, Stamp>): WheelStat
     else if (kind === "c:") st.checkins[(r as CheckIn).day] = r as CheckIn;
     else if (kind === "a:") st.aims.push(r as Aim);
     else if (kind === "r:") st.reviews.push(r as Review);
+    else if (kind === "k:") st.activities.push(r as Activity);
+    else if (kind === "s:") st.spans.push(r as Span);
   }
   const by = <T>(f: (x: T) => string) => (a: T, b: T) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
   st.vows.sort(by((v: Vow) => `${v.created}|${v.id}`));
@@ -37,6 +42,10 @@ function build(recs: Map<string, Rec>, stamps: Record<string, Stamp>): WheelStat
   st.intentions.sort(by((i: Intention) => `${i.day}|${i.id}`));
   st.aims.sort(by((a: Aim) => `${a.created}|${a.id}`));
   st.reviews.sort(by((r: Review) => r.week));
+  st.activities.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+  // Two devices may each have switched while apart. The thread is made continuous again the same way on every
+  // device (each span ends where the next begins), so all devices converge on one thread.
+  st.spans = repair(st.spans);
   return st;
 }
 

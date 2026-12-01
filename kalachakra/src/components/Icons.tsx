@@ -71,3 +71,9 @@ export const WheelMark = ({ size = 26, className }: P) => (
   </svg>
 );
 export const IconCloud = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5z" /></svg>);
+/** Switch: one thing ends as the next begins. */
+export const IconSwitch = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M4 8h13M13 4l4 4-4 4" /><path d="M20 16H7M11 12l-4 4 4 4" /></svg>);
+/** The thread (sūtra): beads strung on one line. */
+export const IconThread = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M2 12c3-4 5 4 8 0s5 4 8 0 3-1 4-1" /><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="14" cy="12" r="1.6" fill="currentColor" stroke="none" /></svg>);
+export const IconEdit = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>);
+export const IconBell = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>);

@@ -10,11 +10,13 @@ import { App } from "./App";
 import { initPwa } from "./lib/pwa";
 import { initStore } from "./lib/store";
 import { initSync } from "./lib/sync";
+import { initAlerts } from "./lib/alerts";
 
 initPwa();
 // Open the on-device SQLite database first, then draw the app.
 initStore().finally(() => {
   void initSync();
+  initAlerts();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />

@@ -3,8 +3,8 @@
 // Angle 0 is the top of every ring: midnight, the new moon, the December solstice, birth. The past is filled with what
 // you did; the future is dashed, or filled with the projected branch.
 import { useMemo, useState } from "react";
-import { KOSHA, KOSHAS, SAVANA } from "@/lib/canon";
-import { addDays, dayKey, life, moon, parseDay, potency, solar, SYNODIC, type Trace, type WheelState } from "@/lib/engine";
+import { KOSHA, KOSHAS, SAVANA, TIME_QUALITY } from "@/lib/canon";
+import { addDays, dayKey, dayPieces, dayStartMs, life, moon, parseDay, potency, solar, SYNODIC, type Trace, type WheelState } from "@/lib/engine";
 import { fmtDay } from "./bits";
 
 export type Mode = "now" | "past" | "future";
@@ -24,7 +24,9 @@ const arcPath = (r: number, a0: number, a1: number) => {
 };
 
 const RING = {
-  day: [100, 130] as const,
+  /** The thread: today's continuous spans (BU 3.7.2), inside the hours. */
+  thread: [99, 111] as const,
+  day: [114, 130] as const,
   month: [138, 168] as const,
   year: [176, 214] as const,
   life: [222, 262] as const,
@@ -74,6 +76,20 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
         key: `h${h}`, ring: "day", a0: (h / 24) * TAU, a1: ((h + 1) / 24) * TAU, ...f, when,
         title: `${String(h).padStart(2, "0")}:00 · ${isDay ? "day (prāṇa)" : "night (rayi)"}`,
         lines: ds.length ? ds.map((d) => `${d.quality === "preyas" ? "◦ " : "• "}${d.title}`) : [when === "future" ? "Still ahead" : "Nothing logged"],
+      });
+    }
+    // THREAD: today's spans, continuous, each in its sheath's colour (the pleasant in its own; sustaining paler)
+    const ds = dayStartMs(today);
+    const dayLen = dayStartMs(addDays(today, 1)) - ds;
+    const clk = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    for (const p of dayPieces(state.spans ?? [], today, now.getTime())) {
+      const sp = p.span;
+      const open = sp.end === null;
+      out.push({
+        key: `s${sp.id}`, ring: "thread", a0: ((p.from - ds) / dayLen) * TAU, a1: ((p.to - ds) / dayLen) * TAU,
+        fill: sp.quality === "preyas" ? "var(--preyas)" : KOSHA[sp.kosha].color, opacity: sp.quality === "sustain" ? 0.4 : 0.9, when: open ? "now" : "past",
+        title: `${clk(p.from)}–${open ? "now" : clk(p.to)} · ${sp.title}`,
+        lines: [`${Math.round((p.to - p.from) / 60000)} min · ${KOSHA[sp.kosha].en} · ${TIME_QUALITY[sp.quality].en.toLowerCase()}`, ...(sp.vowId ? ["a vow, kept by doing it"] : []), ...(sp.notes ? [sp.notes] : [])],
       });
     }
     // MONTH: 30 tithis of the current lunation
@@ -134,11 +150,12 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
   const dim = (s: Seg) => {
     if (mode === "past") return s.when === "future" ? 0.35 : 1;
     if (mode === "future") return s.when === "past" ? 0.4 : 1;
-    return s.ring === "day" || s.when === "now" ? 1 : 0.75;
+    return s.ring === "day" || s.ring === "thread" || s.when === "now" ? 1 : 0.75;
   };
   const last = tr.points[tr.points.length - 1];
   const todayDeeds = state.deeds.filter((d) => d.day === today);
   const nowAngles = {
+    thread: ((now.getHours() + now.getMinutes() / 60) / 24) * TAU,
     day: ((now.getHours() + now.getMinutes() / 60) / 24) * TAU,
     month: mn.frac * TAU,
     year: sol.frac * TAU,
@@ -153,6 +170,7 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
       <svg viewBox="0 0 640 640" className="wh-svg" role="img" aria-label={`Time wheel. Wholeness ${Math.round(last?.purnata ?? 0)}. Moon: tithi ${mn.tithi}, ${mn.paksha === "shukla" ? "bright" : "dark"} fortnight. Sun: ${sol.ayana === "uttara" ? "northern" : "southern"} course.${lf ? ` Age ${Math.floor(lf.age)} of ${lf.span}.` : ""}`} onPointerLeave={() => setHover(null)}>
         <defs>
           {(Object.keys(RING) as (keyof typeof RING)[]).map((k) => <path key={k} id={`ring-${k}`} d={arcPath((RING[k][0] + RING[k][1]) / 2, -0.62, 0.62)} />)}
+          {/* the thread band is too thin to carry its name; the day ring's label speaks for both */}
           <path id="ring-out" d={arcPath(292, -1.3, 1.3)} />
         </defs>
         {/* uttarāyaṇa / dakṣiṇāyana tint behind the year ring */}
@@ -178,7 +196,7 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
         {todayDeeds.map((d) => {
           const t = new Date(d.at);
           const a = ((t.getHours() + t.getMinutes() / 60) / 24) * TAU;
-          const [x, y] = pol(115, a);
+          const [x, y] = pol(122, a);
           return <circle key={d.id} cx={x} cy={y} r={4.2} fill={KOSHA[d.kosha].color} stroke="var(--bg)" strokeWidth={1.6} pointerEvents="none" />;
         })}
         {/* now-hands */}
@@ -189,7 +207,7 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
           return <line key={k} x1={x0} y1={y0} x2={x1} y2={y1} stroke="var(--gold)" strokeWidth={2.4} strokeLinecap="round" pointerEvents="none" />;
         })}
         {/* ring names along the top of each ring */}
-        {[["day", "TODAY · 24 HOURS"], ["month", mn.paksha === "shukla" ? "BRIGHT FORTNIGHT ☽" : "DARK FORTNIGHT"], ["year", "THE SUN'S YEAR"], ["life", lf ? `A LIFE OF ${state.profile.lifespan}` : "YOUR LIFE · ADD BIRTH YEAR"]].map(([k, label]) => (
+        {[["day", (state.spans ?? []).length ? "TODAY · THE THREAD" : "TODAY · 24 HOURS"], ["month", mn.paksha === "shukla" ? "BRIGHT FORTNIGHT ☽" : "DARK FORTNIGHT"], ["year", "THE SUN'S YEAR"], ["life", lf ? `A LIFE OF ${state.profile.lifespan}` : "YOUR LIFE · ADD BIRTH YEAR"]].map(([k, label]) => (
           <text key={k} fontSize={9.5} letterSpacing={1.6} fontWeight={650} style={{ paintOrder: "stroke", stroke: "var(--bg)", strokeWidth: 3 }} fill="var(--text-2)" dy={3.5} pointerEvents="none">
             <textPath href={`#ring-${k}`} startOffset="50%" textAnchor="middle">{label}</textPath>
           </text>
@@ -229,6 +247,7 @@ export function TimeWheel({ state, today, tr, mode, futureWeeks, now = new Date(
         <span><i className="kdot" style={{ background: "var(--accent)" }} /> good (śreyas)</span>
         <span><i className="kdot" style={{ background: "var(--preyas)" }} /> pleasant (preyas)</span>
         <span><i className="kdot" style={{ background: "var(--gold)" }} /> now</span>
+        {(state.spans ?? []).length > 0 && <span><i className="kdot" style={{ background: "var(--text-3)", opacity: 0.5 }} /> sustaining (inner band)</span>}
         <span><i className="kdot" style={{ border: "1px dashed var(--line-3)" }} /> ahead</span>
         {KOSHAS.map((k) => <span key={k}><i className="kdot" style={{ background: KOSHA[k].color }} /> {KOSHA[k].en}</span>)}
       </div>

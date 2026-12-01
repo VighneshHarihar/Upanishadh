@@ -388,3 +388,29 @@ body { min-height: 100dvh; }
   .app-toast { bottom: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .app-screen, .app-toast { animation: none; } }
+
+/* ── the thread (v2): continuous time inside the wheel ───────────────────────────────────────────────────────────── */
+.now-pill > span { max-width: min(30vw, 200px); }
+.now-pill { flex: none; display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.now-pill:hover { border-color: var(--line-3); color: var(--text); }
+.now-pill b { font-weight: 600; color: var(--text); font-size: 12.5px; }
+.thread-now { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--k, var(--gold)) 40%, var(--line-2)); }
+.thread-now::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--k, var(--gold)); }
+.thread-progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.thread-progress > i { display: block; height: 100%; border-radius: 999px; transition: width 600ms linear; }
+.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 6px; }
+.sw-item { display: flex; align-items: stretch; gap: 9px; min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-2); text-align: left; cursor: pointer; min-width: 0; }
+.sw-item:hover { border-color: var(--line-3); background: var(--surface-3); }
+.sw-item:active { transform: translateY(1px); }
+.sw-item[aria-current="true"] { border-color: var(--gold); background: var(--gold-soft); }
+.sw-bar { flex: none; width: 4px; border-radius: 4px; }
+.thread-strip { position: relative; height: 22px; border-radius: 7px; background: repeating-linear-gradient(90deg, var(--surface-3) 0 calc(25% - 1px), var(--line-2) calc(25% - 1px) 25%); overflow: hidden; }
+.thread-strip > i { position: absolute; top: 0; bottom: 0; }
+.thread-strip > b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--gold); border-radius: 2px; }
+.thread-row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-align: left; cursor: pointer; border: 1px solid transparent; background: transparent; }
+.thread-row:hover { background: var(--surface-2); border-color: var(--line); }
+.thread-row[data-open="1"] { background: var(--gold-soft); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
+.thread-bar { flex: none; align-self: stretch; width: 4px; min-height: 30px; border-radius: 4px; }
+.thread-quality { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+.thread-quality > i { display: block; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .thread-progress > i { transition: none; } }

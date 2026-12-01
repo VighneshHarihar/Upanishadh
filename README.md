@@ -88,7 +88,7 @@ and an open alignment harness that tests whether an AI model picks the pleasant 
 
 ### Kālacakra, the Wheel of Becoming (separate app)
 
-A standalone, installable PWA in [`kalachakra/`](kalachakra/): a practical potential tracker built on the Upanishads, with a time wheel of past, present and future, Monte Carlo branches, and an AI charioteer. It has its own build and deploy; see its README.
+A standalone, installable PWA in [`kalachakra/`](kalachakra/): a practical potential tracker built on the Upanishads, with a time wheel of past, present and future, Monte Carlo branches, and an AI charioteer. Version 2 strings every hour of the day on one continuous thread (*sūtra*, BU 3.7.2): one tap switches what you are doing, every minute is accounted for, and time spent becomes what you are becoming. It has its own build and deploy; see its README.
 
 ### Testing an AI
 

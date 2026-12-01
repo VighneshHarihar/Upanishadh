@@ -29,7 +29,10 @@ test("the whole sample life survives state → .sqlite file → state", () => {
   assert.deepEqual(norm(back.aims), norm(st.aims));
   assert.deepEqual(norm(back.reviews), norm(st.reviews));
   assert.deepEqual(back.profile, st.profile);
-  assert.deepEqual(counts(again), { vows: st.vows.length, deeds: st.deeds.length, checkins: Object.keys(st.checkins).length, aims: st.aims.length });
+  assert.deepEqual(norm(back.activities), norm(st.activities));
+  assert.deepEqual(norm(back.spans), norm(st.spans));
+  assert.equal(back.spans.at(-1)!.end, null, "the open span comes back open");
+  assert.deepEqual(counts(again), { vows: st.vows.length, deeds: st.deeds.length, checkins: Object.keys(st.checkins).length, aims: st.aims.length, activities: st.activities.length, spans: st.spans.length });
 });
 
 test("writing again replaces rows instead of duplicating them", () => {
@@ -40,7 +43,33 @@ test("writing again replaces rows instead of duplicating them", () => {
   writeState(db, { ...st, deeds: st.deeds.slice(0, 5) });
   assert.equal(counts(db).deeds, 5);
   writeState(db, EMPTY_STATE);
-  assert.deepEqual(counts(db), { vows: 0, deeds: 0, checkins: 0, aims: 0 });
+  assert.deepEqual(counts(db), { vows: 0, deeds: 0, checkins: 0, aims: 0, activities: 0, spans: 0 });
+});
+
+test("the thread view reads like a time log in any SQLite tool", () => {
+  const db = new SQL.Database();
+  ensureSchema(db);
+  const st = sampleState("2026-11-30");
+  writeState(db, st);
+  const r = db.exec("SELECT start_utc, end_utc, minutes, title FROM thread")[0];
+  assert.equal(r.values.length, st.spans.length);
+  assert.match(String(r.values[0][0]), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.equal(r.values[0][1], r.values[1][0], "end of one span is the start of the next");
+});
+
+test("a version 2 file (before the thread) opens, gains the thread tables, and keeps everything", () => {
+  const old = new SQL.Database();
+  ensureSchema(old);
+  const st = sampleState("2026-11-30");
+  writeState(old, st);
+  old.exec("DROP VIEW thread; DROP TABLE spans; DROP TABLE activities; UPDATE meta SET value = '2' WHERE key = 'schema_version'");
+  const file = new SQL.Database(old.export());
+  checkDb(file);
+  ensureSchema(file);
+  const back = readState(file);
+  assert.equal(back.deeds.length, st.deeds.length);
+  assert.deepEqual(back.spans, []);
+  assert.equal(file.exec("SELECT value FROM meta WHERE key = 'schema_version'")[0].values[0][0], "3");
 });
 
 test("the file is plain SQL: the daily_summary view works in any SQLite tool", () => {

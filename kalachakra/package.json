@@ -1,8 +1,8 @@
 {
   "name": "kalachakra",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Kālacakra, the Wheel of Becoming: a practical potential tracker built on the Upanishads, as an installable offline-first web app.",
+  "description": "Kālacakra, the Wheel of Becoming: a practical potential tracker built on the Upanishads, with continuous time tracking on one unbroken thread, as an installable offline-first web app.",
   "license": "MIT",
   "type": "module",
   "scripts": {

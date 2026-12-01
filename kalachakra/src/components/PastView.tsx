@@ -5,6 +5,7 @@ import { addDays, insights, vowStats, weekStart, type Trace, type WheelState } f
 import { wheel } from "@/lib/store";
 import { Cite, KDot, LineChart, Moon, fmtDay } from "./bits";
 import { GunaTriangle } from "./NowView";
+import { TimeLedger } from "./ThreadView";
 
 export function PastView({ state, today, tr }: { state: WheelState; today: string; tr: Trace }) {
   const [range, setRange] = useState(90);
@@ -16,7 +17,7 @@ export function PastView({ state, today, tr }: { state: WheelState; today: strin
   const witness = cis.filter((c) => c.witness).slice(-8).reverse();
   const becoming = stats.filter((s) => s.kala >= 8).sort((a, b) => b.kala - a.kala);
 
-  if (tr.points.length < 2 && !state.deeds.length)
+  if (tr.points.length < 2 && !state.deeds.length && !state.spans.length)
     return <div className="wh-card wh-empty">Memory begins with the first deed. Come back after a few days of practice <Cite id="ChU_7.13.1" />.</div>;
 
   return (
@@ -47,6 +48,8 @@ export function PastView({ state, today, tr }: { state: WheelState; today: strin
           </div>
         )}
       </div>
+
+      <TimeLedger state={state} today={today} />
 
       <div className="wh-card">
         <div className="wh-h"><h3>Days of the good and the pleasant</h3><span className="sub">last 20 weeks</span></div>

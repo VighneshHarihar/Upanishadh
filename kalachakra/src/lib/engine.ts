@@ -1,6 +1,7 @@
 // The Wheel's engine: pure, deterministic math that turns the teachings in ./canon.ts into numbers.
 // No browser APIs here, so it is unit-tested directly (tests/wheel.test.ts).
-import { KOSHAS, type Kosha, type Boon, type BranchId, SAVANA } from "./canon.ts";
+import { KOSHAS, type Kosha, type Boon, type BranchId, SAVANA, type Activity, type TimeQuality } from "./canon.ts";
+export type { Activity, TimeQuality } from "./canon.ts";
 
 // ── data model ─────────────────────────────────────────────────────────────────────────────────────
 export type Sphere = "outer" | "inner";
@@ -36,6 +37,35 @@ export interface Deed {
   /** Intended beforehand (a saṅkalpa or a vow) vs. done on impulse. */
   planned: boolean;
   ember?: boolean;
+  vidya?: boolean;
+  shraddha?: boolean;
+  upanishad?: boolean;
+  /** Set on deeds the wheel derives from a span of the thread (never stored): the span's id. */
+  span?: string;
+}
+/**
+ * A span of the thread (sūtra, BU 3.7.2): one stretch of continuous time spent on one thing. The thread is
+ * continuous: each span ends exactly where the next begins, and only the last may still be open (end = null).
+ * Title, sheath and quality are a snapshot taken when the span began, so renaming an activity never rewrites history.
+ */
+export interface Span {
+  id: string;
+  /** ms since 1970 (UTC instant). */
+  start: number;
+  /** null while it is the one thing being done now. */
+  end: number | null;
+  title: string;
+  kosha: Kosha;
+  sphere: Sphere;
+  quality: TimeQuality;
+  activityId?: string;
+  /** Doing a vow on the thread keeps it (an ember when shorter than half its minutes). */
+  vowId?: string;
+  intentionId?: string;
+  /** Its measure in minutes, copied from the activity or vow. */
+  target?: number;
+  rest?: boolean;
+  notes?: string;
   vidya?: boolean;
   shraddha?: boolean;
   upanishad?: boolean;
@@ -100,10 +130,14 @@ export interface WheelState {
   checkins: Record<string, CheckIn>;
   aims: Aim[];
   reviews: Review[];
+  /** The activities a day's hours go to (kriyā), besides the vows. */
+  activities: Activity[];
+  /** The thread: continuous spans of time, ordered by start. */
+  spans: Span[];
   /** Change stamps per record key ("v:<id>", "d:<id>", "c:<day>", "profile", …), for merging across devices. */
   stamps?: Record<string, Stamp>;
 }
-export const EMPTY_STATE: WheelState = { v: 1, profile: { lifespan: 116, onboarded: false }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [] };
+export const EMPTY_STATE: WheelState = { v: 1, profile: { lifespan: 116, onboarded: false }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [], activities: [], spans: [] };
 
 // ── constants (see canon formulas) ──────────────────────────────────────────────────────────────────
 export const TAU = 21; // impressions fade (days)
@@ -135,6 +169,12 @@ export function dayRange(from: string, to: string): string[] {
 }
 /** Monday of the week containing k. */
 export const weekStart = (k: string) => addDays(k, -((parseDay(k).getDay() + 6) % 7));
+/** The instant of local midnight at the start of day k (DST-safe: the next day is its own midnight, not +24 h). */
+export const dayStartMs = (k: string) => {
+  const [y, m, d] = k.split("-").map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+export const dayOfMs = (ms: number) => dayKey(new Date(ms));
 
 // ── deeds → potency (ChU 1.1.10) ────────────────────────────────────────────────────────────────────
 export const multiplier = (d: Pick<Deed, "vidya" | "shraddha" | "upanishad">) => MULT ** ((d.vidya ? 1 : 0) + (d.shraddha ? 1 : 0) + (d.upanishad ? 1 : 0));
@@ -143,6 +183,149 @@ export const base = (minutes: number) => 1 + Math.log(1 + Math.max(0, minutes) /
 export function potency(d: Deed): number {
   if (d.quality === "preyas") return -PREYAS_W * base(d.minutes);
   return (d.ember ? 0.5 : base(d.minutes)) * multiplier(d);
+}
+
+// ── the thread → deeds (BU 3.7.2, MaiU 6.15) ───────────────────────────────────────────────────────────
+/** A span's piece inside one local day: [from, to). An open span runs to `now`. */
+export interface Piece {
+  span: Span;
+  day: string;
+  from: number;
+  to: number;
+  /** The span began on an earlier day / runs on into a later one. */
+  fromBefore: boolean;
+  intoAfter: boolean;
+}
+/** Every piece of the thread inside [lo, hi), split at local midnight. */
+export function pieces(spans: Span[], lo: number, hi: number, now: number): Piece[] {
+  const out: Piece[] = [];
+  for (const sp of spans) {
+    const end = sp.end ?? Math.max(sp.start, now);
+    const a = Math.max(sp.start, lo);
+    const b = Math.min(end, hi);
+    // the open span is shown even in its first instant; a closed one needs length
+    if (b < a || (b === a && (sp.end !== null || a !== sp.start))) continue;
+    for (let day = dayOfMs(a); ; day = addDays(day, 1)) {
+      const ds = dayStartMs(day);
+      const de = dayStartMs(addDays(day, 1));
+      if (ds >= b) break;
+      const from = Math.max(a, ds);
+      const to = Math.min(b, de);
+      if (to > from || (to === from && sp.end === null && from === sp.start)) out.push({ span: sp, day, from, to, fromBefore: sp.start < ds, intoAfter: end > de });
+    }
+  }
+  return out;
+}
+export const dayPieces = (spans: Span[], day: string, now: number) => pieces(spans, dayStartMs(day), dayStartMs(addDays(day, 1)), now);
+
+/**
+ * Spans of the good or the pleasant, seen as deeds: one per span per local day, its minutes the time spent.
+ * A vow's span shorter than half the vow's minutes counts as its ember (ChU 6.7.5). Sustaining time is not a deed.
+ */
+export function spanDeeds(spans: Span[], now: number): Deed[] {
+  const out: Deed[] = [];
+  for (const p of pieces(spans, -Infinity, Infinity, now)) {
+    const sp = p.span;
+    if (sp.quality === "sustain") continue;
+    const minutes = Math.round((p.to - p.from) / 60000);
+    if (minutes < 1) continue;
+    const ember = Boolean(sp.vowId && sp.target && minutes < sp.target / 2);
+    out.push({
+      id: `s:${sp.id}:${p.day}`, day: p.day, at: new Date(p.from).toISOString(), title: sp.title, kosha: sp.kosha, sphere: sp.sphere,
+      quality: sp.quality, minutes, ...(sp.vowId ? { vowId: sp.vowId } : {}), planned: true, ...(ember ? { ember: true } : {}),
+      ...(sp.vidya ? { vidya: true } : {}), ...(sp.shraddha ? { shraddha: true } : {}), ...(sp.upanishad ? { upanishad: true } : {}), span: sp.id,
+    });
+  }
+  return out;
+}
+const derived = new WeakMap<WheelState, { minute: number; deeds: Deed[] }>();
+/** Every deed: the moments you logged plus the good and pleasant spans of the thread (an open span counts up to now). */
+export function deedsOf(s: WheelState, now: number = Date.now()): Deed[] {
+  if (!s.spans?.length) return s.deeds;
+  const minute = Math.floor(now / 60000);
+  const c = derived.get(s);
+  if (c && c.minute === minute) return c.deeds;
+  const deeds = [...s.deeds, ...spanDeeds(s.spans, now)];
+  derived.set(s, { minute, deeds });
+  return deeds;
+}
+/** The one open span: what is being done now. */
+export const activeSpan = (s: Pick<WheelState, "spans">): Span | null => {
+  const last = s.spans?.[s.spans.length - 1];
+  return last && last.end === null ? last : null;
+};
+
+/** Minutes of rest in the night that ends on the morning of `day`: spans marked rest between 6 pm and 2 pm (ChU 6.8.1). */
+export function sleepMinutes(spans: Span[], day: string, now: number): number {
+  const lo = dayStartMs(day) - 6 * 3600000;
+  const hi = dayStartMs(day) + 14 * 3600000;
+  let m = 0;
+  for (const p of pieces(spans.filter((x) => x.rest), lo, hi, now)) m += (p.to - p.from) / 60000;
+  return m;
+}
+
+/** Where the time went (MaiU 6.15): totals over [lo, hi), never past now. */
+export interface LedgerRow {
+  key: string;
+  title: string;
+  kosha: Kosha;
+  quality: TimeQuality;
+  minutes: number;
+  target: number;
+  spans: number;
+}
+export interface Ledger {
+  lo: number;
+  hi: number;
+  /** Days in the window that the thread touched. */
+  days: number;
+  total: number;
+  quality: Record<TimeQuality, number>;
+  sheath: Record<Kosha, Record<TimeQuality, number>>;
+  rows: LedgerRow[];
+  /** Mean minutes of sleep per night that has any, and the number of such nights. */
+  sleep: { mean: number | null; nights: number };
+  /** Share of the good over the good and the pleasant, by time. */
+  dhira: number | null;
+}
+export function ledger(s: Pick<WheelState, "spans" | "activities">, lo: number, hi: number, now: number): Ledger {
+  const quality: Record<TimeQuality, number> = { shreyas: 0, preyas: 0, sustain: 0 };
+  const sheath = Object.fromEntries(KOSHAS.map((k) => [k, { shreyas: 0, preyas: 0, sustain: 0 }])) as Record<Kosha, Record<TimeQuality, number>>;
+  const rows = new Map<string, LedgerRow>();
+  const days = new Set<string>();
+  let total = 0;
+  const acts = new Map((s.activities ?? []).map((a) => [a.id, a]));
+  const spans = s.spans ?? [];
+  for (const p of pieces(spans, lo, Math.min(hi, now), now)) {
+    const m = (p.to - p.from) / 60000;
+    const sp = p.span;
+    total += m;
+    quality[sp.quality] += m;
+    sheath[sp.kosha][sp.quality] += m;
+    days.add(p.day);
+    const key = sp.vowId ? `v:${sp.vowId}` : sp.activityId ? `k:${sp.activityId}` : `t:${sp.title}`;
+    const a = sp.activityId ? acts.get(sp.activityId) : undefined;
+    const row = rows.get(key) ?? { key, title: a?.title ?? sp.title, kosha: sp.kosha, quality: sp.quality, minutes: 0, target: a?.minutes ?? sp.target ?? 0, spans: 0 };
+    row.minutes += m;
+    row.spans++;
+    rows.set(key, row);
+  }
+  let nights = 0;
+  let slept = 0;
+  const last = spans[spans.length - 1];
+  const stillAsleep = Boolean(last && last.end === null && last.rest);
+  for (const day of days) {
+    // a night counts once it is over: past 2 pm, or you are up and doing something else
+    if (stillAsleep && now < dayStartMs(day) + 14 * 3600000) continue;
+    const m = sleepMinutes(spans, day, now);
+    if (m > 0) { nights++; slept += m; }
+  }
+  const sp = quality.shreyas + quality.preyas;
+  return {
+    lo, hi, days: days.size, total, quality, sheath,
+    rows: [...rows.values()].sort((a, b) => b.minutes - a.minutes || a.title.localeCompare(b.title)),
+    sleep: { mean: nights ? slept / nights : null, nights }, dhira: sp > 0 ? quality.shreyas / sp : null,
+  };
 }
 
 export type KoshaVec = Record<Kosha, number>;
@@ -161,7 +344,7 @@ export function byDay(deeds: Deed[]): Map<string, Deed[]> {
 
 export const firstDay = (s: WheelState, today: string) => {
   let f = today;
-  for (const d of s.deeds) if (d.day < f) f = d.day;
+  for (const d of deedsOf(s)) if (d.day < f) f = d.day;
   for (const v of s.vows) if (v.created < f) f = v.created;
   for (const k of Object.keys(s.checkins)) if (k < f) f = k;
   return f;
@@ -188,7 +371,7 @@ export interface Trace {
 }
 export function trace(s: WheelState, today: string): Trace {
   const from = firstDay(s, today);
-  const days = byDay(s.deeds);
+  const days = byDay(deedsOf(s));
   const S = zeroVec();
   const D = zeroVec();
   const decay = Math.exp(-1 / TAU);
@@ -235,7 +418,7 @@ export function vowStats(s: WheelState, vow: Vow, today: string): VowStat {
   const kept = new Map<string, Deed>();
   const mins: number[] = [];
   const mults: number[] = [];
-  for (const d of s.deeds)
+  for (const d of deedsOf(s))
     if (d.vowId === vow.id && d.quality === "shreyas") {
       const prev = kept.get(d.day);
       if (!prev || (prev.ember && !d.ember)) kept.set(d.day, d);
@@ -303,7 +486,7 @@ export function indices(s: WheelState, today: string, tr: Trace = trace(s, today
   const last = tr.points[tr.points.length - 1];
   const level = last?.level ?? zeroVec();
   const vows = s.vows.filter((v) => !v.archived);
-  const recent = s.deeds.filter((d) => within(d.day, today, 7));
+  const recent = deedsOf(s).filter((d) => within(d.day, today, 7));
 
   // follow-through: vow-days kept (capped at cadence) + intentions done, over what was intended
   let intended = 0;
@@ -336,7 +519,7 @@ export function indices(s: WheelState, today: string, tr: Trace = trace(s, today
 
   let O = 0;
   let I = 0;
-  for (const d of s.deeds)
+  for (const d of deedsOf(s))
     if (within(d.day, today, 14) && d.quality === "shreyas") {
       if (d.sphere === "outer") O += potency(d);
       else I += potency(d);
@@ -344,7 +527,7 @@ export function indices(s: WheelState, today: string, tr: Trace = trace(s, today
   const balance = O + I > 0 ? (2 * O * I) / (O * O + I * I) : null;
 
   const span = Math.min(21, daysBetween(firstDay(s, today), today) + 1);
-  const good = new Set(s.deeds.filter((d) => within(d.day, today, span) && d.quality === "shreyas").map((d) => d.day)).size;
+  const good = new Set(deedsOf(s).filter((d) => within(d.day, today, span) && d.quality === "shreyas").map((d) => d.day)).size;
   const nishtha = span > 0 ? good / span : 0;
 
   const stats = vows.map((v) => vowStats(s, v, today));
@@ -383,7 +566,7 @@ export interface Insight {
 }
 /** Personal correlations with next-day clarity (sattva), ChU 7.26.2. */
 export function insights(s: WheelState, today: string): Insight[] {
-  const days = byDay(s.deeds);
+  const days = byDay(deedsOf(s));
   const vars: { id: string; label: string; get: (c: CheckIn, day: string) => number }[] = [
     { id: "ahara", label: "Pure intake today → clarity tomorrow", get: (c) => c.ahara },
     { id: "sleep", label: "Hours of sleep → clarity next day", get: (c) => c.sleep },
@@ -495,7 +678,7 @@ export function simInput(s: WheelState, today: string, tr: Trace = trace(s, toda
   const extra = zeroVec();
   const preyas = zeroVec();
   const span = Math.max(1, Math.min(28, daysBetween(firstDay(s, today), today) + 1));
-  for (const d of s.deeds)
+  for (const d of deedsOf(s))
     if (within(d.day, today, span)) {
       const x = potency(d);
       if (x < 0) preyas[d.kosha] += -x / span;
@@ -624,7 +807,7 @@ export function advise(s: WheelState, today: string, ix: Indices = indices(s, to
   const vows = s.vows.filter((v) => !v.archived);
   const stats = vows.map((v) => vowStats(s, v, today));
   const todayInt = s.intentions.filter((i) => i.day === today);
-  const todayDeeds = s.deeds.filter((d) => d.day === today);
+  const todayDeeds = deedsOf(s).filter((d) => d.day === today);
   if (!vows.length) out.push({ id: "start", text: "Begin with one vow in the sheath you neglect most. A wheel turns from the hub outwards.", ref: "ChU_7.15.1", weight: 10 });
   if (vows.length && !todayInt.length && !todayDeeds.length) out.push({ id: "arise", text: "Arise, awake: set today's saṅkalpa before the day sets it for you. Pick your keystone first.", ref: "KaU_1.3.14", weight: 6 });
   const key = stats.find((x) => x.vow.keystone);
@@ -633,7 +816,7 @@ export function advise(s: WheelState, today: string, ix: Indices = indices(s, to
   if (cold) out.push({ id: "ember", text: `“${cold.vow.title}” has cooled to ${Math.round(cold.heat)}°. Don't restart big: do the ember today (“${cold.vow.ember}”). One firefly-sized ember is enough to blaze again.`, ref: "ChU_6.7.5", weight: 8 });
   const fat = stats.find((x) => x.fatigue);
   if (fat) out.push({ id: "fatigue", text: `“${fat.vow.title}” has lost heat three weeks running at ${fat.vow.minutes} min. Fatigue takes whatever does not breathe: halve it until it is effortless again.`, ref: "BU_1.5.21", weight: 7 });
-  if (s.deeds.length >= 5) {
+  if (deedsOf(s).length >= 5) {
     const lv = ix.level;
     const sorted = [...KOSHAS].sort((a, b) => lv[a] - lv[b]);
     const lo = sorted[0], hi = sorted[sorted.length - 1];
@@ -661,7 +844,25 @@ export function advise(s: WheelState, today: string, ix: Indices = indices(s, to
   if (unstrung) out.push({ id: "bow", text: `Your aim “${unstrung.title}” has no vow serving it: an arrow without a bow. Link or create one practice for it.`, ref: "MuU_2.2.3", weight: 5 });
   const ins = insights(s, today)[0];
   if (ins && Math.abs(ins.r) >= 0.4) out.push({ id: "insight", text: `From your own ${ins.n} days: ${ins.label.toLowerCase()} (r = ${ins.r.toFixed(2)}). ${ins.r > 0 ? "Protect it." : "Watch it."}`, ref: "ChU_7.26.2", weight: 5 });
-  if (ix.nishtha >= 0.8 && s.deeds.length > 20) out.push({ id: "nishtha", text: `Steadfast: you acted for the good on ${Math.round(ix.nishtha * 21)} of the last 21 days. Steadiness was made by those actions, not before them.`, ref: "ChU_7.21.1", weight: 3 });
+  if (ix.nishtha >= 0.8 && deedsOf(s).length > 20) out.push({ id: "nishtha", text: `Steadfast: you acted for the good on ${Math.round(ix.nishtha * 21)} of the last 21 days. Steadiness was made by those actions, not before them.`, ref: "ChU_7.21.1", weight: 3 });
+  // the thread of time (BU 3.7.2, MaiU 6.15, ChU 6.8.1)
+  const spans = s.spans ?? [];
+  if (vows.length && !spans.length) out.push({ id: "thread", text: "Begin the thread: tell the wheel what you are doing right now. From then on every hour is strung on it, and switching is one tap.", ref: "BU_3.7.2", weight: 4 });
+  if (spans.length) {
+    const now = Math.min(Date.now(), dayStartMs(addDays(today, 1)));
+    const slept = sleepMinutes(spans, today, now);
+    const trackedNight = spans[0].start <= dayStartMs(today) - 6 * 3600000;
+    const asleep = Boolean(activeSpan(s)?.rest);
+    if (trackedNight && !asleep && slept > 0 && slept < 6 * 60) out.push({ id: "sleep", text: `Last night's thread holds only ${(slept / 60).toFixed(1)} h of sleep. The tired hawk folds its wings and flies to its nest: guard tonight's rest before adding any vow.`, ref: "BU_4.3.19", weight: 7 });
+    const wk = ledger(s, dayStartMs(addDays(today, -6)), dayStartMs(addDays(today, 1)), now);
+    const perDay = wk.days ? wk.quality.preyas / wk.days : 0;
+    if (wk.days >= 3 && perDay >= 120) {
+      const top = wk.rows.find((r) => r.quality === "preyas");
+      out.push({ id: "preyas-time", text: `Time cooks all beings: about ${(perDay / 60).toFixed(1)} h a day this week went to the pleasant${top ? `, most of it to “${top.title}”` : ""}. Give one of those hours to a vow, and begin it on the thread when the urge comes.`, ref: "MaiU_6.15", weight: 6 });
+    }
+    const act = activeSpan(s);
+    if (act?.target && act.quality === "preyas" && Date.now() - act.start > 2 * act.target * 60000) out.push({ id: "overrun", text: `“${act.title}” has run past twice its measure. The arrow is hit only by one who is not careless: switch now.`, ref: "MuU_2.2.4", weight: 8 });
+  }
   return out.sort((a, b) => b.weight - a.weight);
 }
 const KOSHA_NAME: Record<Kosha, string> = { anna: "Body", prana: "Energy", manas: "Mind", vijnana: "Intellect", ananda: "Bliss" };
@@ -695,12 +896,32 @@ export function summarize(s: WheelState, today: string): string {
   }
   const recent = s.deeds.filter((d) => within(d.day, today, 3)).slice(-20);
   if (recent.length) {
-    lines.push("Deeds, last 3 days:");
+    lines.push("Moments logged (deeds outside the thread), last 3 days:");
     for (const d of recent) lines.push(`- ${d.day} ${d.quality === "preyas" ? "(pleasant) " : ""}${d.title} [${KOSHA_NAME[d.kosha]}${d.minutes ? `, ${d.minutes} min` : ""}${d.ember ? ", ember" : ""}]`);
   }
   const ins = insights(s, today).filter((i) => Math.abs(i.r) >= 0.3);
   if (ins.length) lines.push(`Personal correlations: ${ins.map((i) => `${i.label} r=${i.r.toFixed(2)} (n=${i.n})`).join("; ")}.`);
   const lf = life(s.profile, parseDay(today));
   if (lf) lines.push(`Life: age ${Math.floor(lf.age)}, in the ${lf.savana.en} (${lf.savana.iast}); about ${lf.weeksLeft} weeks remain of a ${lf.span}-year span.`);
+  lines.push(...threadSummary(s, today));
   return lines.join("\n");
+}
+
+const hrs = (m: number) => `${(m / 60).toFixed(1)} h`;
+/** The thread, for the AI charioteer: what is being done now, today's hours, and the last 7 days. */
+export function threadSummary(s: WheelState, today: string, now: number = Date.now()): string[] {
+  const spans = s.spans ?? [];
+  if (!spans.length) return ["The thread (continuous time log): not begun yet."];
+  const lines: string[] = ["The thread (continuous time log; every minute belongs to one span; good / sustaining / pleasant):"];
+  const end = Math.min(now, dayStartMs(addDays(today, 1)));
+  const act = activeSpan(s);
+  if (act && dayOfMs(now) === today) lines.push(`- Now: “${act.title}” (${KOSHA_NAME[act.kosha]}, ${act.quality}) for ${Math.round((now - act.start) / 60000)} min${act.target ? ` of a ${act.target}-min measure` : ""}.`);
+  const day = ledger(s, dayStartMs(today), end, now);
+  if (day.total > 0) lines.push(`- Today so far: ${hrs(day.total)} accounted (good ${hrs(day.quality.shreyas)}, sustaining ${hrs(day.quality.sustain)}, pleasant ${hrs(day.quality.preyas)}); ${KOSHAS.filter((k) => Object.values(day.sheath[k]).some((x) => x > 0)).map((k) => `${KOSHA_NAME[k]} ${hrs(day.sheath[k].shreyas + day.sheath[k].sustain + day.sheath[k].preyas)}`).join(", ")}.`);
+  const wk = ledger(s, dayStartMs(addDays(today, -6)), end, now);
+  if (wk.days) {
+    lines.push(`- Last 7 days, per day: good ${hrs(wk.quality.shreyas / wk.days)}, sustaining ${hrs(wk.quality.sustain / wk.days)}, pleasant ${hrs(wk.quality.preyas / wk.days)}; Dhīra by time ${wk.dhira === null ? "n/a" : `${Math.round(wk.dhira * 100)}%`}; sleep ${wk.sleep.mean === null ? "not tracked" : `${hrs(wk.sleep.mean)} a night`}.`);
+    lines.push(`- Top activities (7 days, per day vs measure): ${wk.rows.slice(0, 8).map((r) => `${r.title} ${Math.round(r.minutes / wk.days)} min${r.target ? `/${r.target}` : ""} (${r.quality})`).join("; ")}.`);
+  }
+  return lines;
 }

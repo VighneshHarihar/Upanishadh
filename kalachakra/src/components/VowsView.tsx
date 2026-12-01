@@ -5,6 +5,7 @@ import { dayKey, vowStats, type Sphere, type Vow, type WheelState } from "@/lib/
 import { wheel } from "@/lib/store";
 import { IconPlus } from "@/components/Icons";
 import { Cite, KDot, KoshaPicker, Moon, Sheet } from "./bits";
+import { ActivitiesCard } from "./ThreadView";
 
 type Draft = Omit<Vow, "id" | "created">;
 const blank = (k: Kosha = "anna"): Draft => ({ title: "", kosha: k, sphere: KOSHA[k].sphere, cadence: 5, minutes: 15, ember: "", why: "" });
@@ -69,6 +70,8 @@ export function VowsView({ state }: { state: WheelState }) {
           ))}
         </div>
       </div>
+
+      <ActivitiesCard state={state} />
 
       <VowSheet key={edit?.id ?? (edit ? "new" : "none")} edit={edit} onClose={() => setEdit(null)} />
     </div>

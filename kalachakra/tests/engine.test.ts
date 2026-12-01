@@ -19,7 +19,7 @@ test("every flow cites a passage that the app ships (src/data/verses.json, built
   const missing = ALL_REFS.filter((r: string) => !verses[r]?.tr || !verses[r]?.sa.length);
   assert.deepEqual(missing, []);
   assert.equal(FLOWS.length, 16, "sixteen flows, one per kalā");
-  assert.equal(COMPANIONS.length, 10);
+  assert.equal(COMPANIONS.length, 16, "ten companions and six of the thread");
 });
 
 test("ChU 1.1.10: knowledge, faith and attention multiply a deed; preyas erodes", () => {

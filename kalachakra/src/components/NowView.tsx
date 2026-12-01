@@ -1,11 +1,13 @@
 // Prāṇa, the hub (ChU 7.15.1): today. Saṅkalpa → karma, the evening check-in, and the charioteer's reading.
 import { useMemo, useRef, useState } from "react";
 import { KOSHA, KOSHAS, type Kosha } from "@/lib/canon";
-import { advise, base, type Trace, gunaAdvice, multiplier, normalizeGuna, potency, vowStats, FULL_MULT, type CheckIn, type Deed, type Indices, type Quality, type Sphere, type Vow, type WheelState } from "@/lib/engine";
+import { activeSpan, advise, base, deedsOf, type Trace, gunaAdvice, multiplier, normalizeGuna, potency, sleepMinutes, vowStats, FULL_MULT, type CheckIn, type Deed, type Indices, type Quality, type Sphere, type Vow, type WheelState } from "@/lib/engine";
 import { wheel } from "@/lib/store";
-import { haptic } from "@/lib/ui";
-import { IconCheck, IconPlus, IconTrash } from "@/components/Icons";
+import { snapOfIntention, snapOfVow, type Snap } from "@/lib/thread";
+import { haptic, ui } from "@/lib/ui";
+import { IconCheck, IconPlay, IconPlus, IconTrash } from "@/components/Icons";
 import { Cite, KDot, KoshaPicker, Moon, Radar, Sheet, Stat, pct } from "./bits";
+import { DayThread, NowBanner } from "./ThreadView";
 
 export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; today: string; ix: Indices; tr: Trace; onGo: (tab: "vows" | "sarathi" | "wheel") => void }) {
   const [sheet, setSheet] = useState<null | { vow?: Vow; intentionId?: string; title?: string; kosha?: Kosha; sphere?: Sphere }>(null);
@@ -24,14 +26,25 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
   const doneCount = stats.filter((s) => s.keptToday).length + ints.filter((i) => i.deedId).length;
 
   const ember = (v: Vow) => { haptic(); return wheel.logDeed({ day: today, title: v.ember, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", minutes: 0, vowId: v.id, planned: true, ember: true }); };
+  /** Kept by a tick: undo it. Kept on the thread: open that span, where it can be mended. */
   const undo = (vowId: string) => {
     const d = [...todays].reverse().find((x) => x.vowId === vowId);
-    if (d) wheel.removeDeed(d.id);
+    if (d) { wheel.removeDeed(d.id); return; }
+    const sp = [...deedsOf(state)].reverse().find((x) => x.day === today && x.vowId === vowId && x.span);
+    if (sp?.span) ui.editSpan(sp.span);
+  };
+  const act = activeSpan(state);
+  /** Begin it on the thread: whatever was being done ends now. */
+  const begin = (snap: Snap) => {
+    const err = wheel.thread.begin(snap);
+    if (err) ui.toast(err);
+    else { haptic(18); ui.toast(`Now: ${snap.title}`); }
   };
 
   const last = tr.points[tr.points.length - 1];
   return (
     <div>
+      <div className="mb-[14px]"><NowBanner state={state} /></div>
       <button className="wh-card wh-hub mb-[14px] w-full text-left" onClick={() => onGo("wheel")} aria-label="Open the wheel">
         <div className="min-w-0">
           <p className="wh-label m-0">Pūrṇatā · wholeness</p>
@@ -58,7 +71,7 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
           <span className="sub num">{doneCount} of {planned} kept today</span>
         </div>
         <p className="m-0 mb-4 text-[13.5px] text-text-3">
-          What you desire, you resolve; what you resolve, you do; what you do, you become <Cite id="BU_4.4.5" />. Tick a vow to log it, or keep only its ember on a hard day <Cite id="ChU_6.7.5" />.
+          What you desire, you resolve; what you resolve, you do; what you do, you become <Cite id="BU_4.4.5" />. Begin a vow on the thread and the time you give it keeps it, or tick it, or keep only its ember on a hard day <Cite id="ChU_6.7.5" />.
         </p>
 
         {!vows.length && (
@@ -70,8 +83,9 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
 
         {ordered.map((s) => {
           const v = s.vow;
-          const done = todays.filter((d) => d.vowId === v.id);
+          const done = deedsOf(state).filter((d) => d.day === today && d.vowId === v.id);
           const full = done.find((d) => !d.ember);
+          const doing = act?.vowId === v.id;
           return (
             <div key={v.id} className="wh-row" data-done={s.keptToday ? "1" : undefined}>
               <button className="wh-check" aria-pressed={s.keptToday} aria-label={s.keptToday ? `Undo ${v.title}` : `Log ${v.title}`} onClick={() => (s.keptToday ? undo(v.id) : setSheet({ vow: v }))}>
@@ -83,25 +97,28 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
                   <span className="inline-flex items-center gap-1.5"><KDot k={v.kosha} /> {KOSHA[v.kosha].en}</span>
                   <span title="Tapas: heat of this vow, 0–100 (half-life 7 days)">heat {Math.round(s.heat)}°</span>
                   {s.streak > 1 && <span>{s.streak}-day thread</span>}
-                  {done.length > 0 && <span className="text-accent">{full ? `×${multiplier(full).toFixed(2)} potency` : "ember kept"}</span>}
+                  {doing && <span className="text-gold">on the thread now</span>}
+                  {done.length > 0 && !doing && <span className="text-accent">{done.some((d) => d.span) ? `kept on the thread, ${done.reduce((a, d) => a + d.minutes, 0)} min` : full ? `×${multiplier(full).toFixed(2)} potency` : "ember kept"}</span>}
                   {s.fatigue && <span className="text-preyas">fatigue: halve it</span>}
                 </div>
               </div>
               <Moon kala={s.kala} size={26} title={`Mastery ${s.kala}/16 kalās`} />
-              {!s.keptToday && <button className="btn btn-sm btn-ghost !px-2.5" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
+              {!doing && v.minutes > 0 && <button className="btn btn-sm btn-ghost btn-icon" onClick={() => begin(snapOfVow(v))} aria-label={`Begin ${v.title} on the thread`} title="Begin it on the thread"><IconPlay size={14} /></button>}
+              {!s.keptToday && !doing && <button className="btn btn-sm btn-ghost !px-2.5" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
             </div>
           );
         })}
 
         {ints.map((i) => (
           <div key={i.id} className="wh-row" data-done={i.deedId ? "1" : undefined}>
-            <button className="wh-check" aria-pressed={Boolean(i.deedId)} aria-label={i.deedId ? `Undo ${i.title}` : `Done: ${i.title}`} onClick={() => (i.deedId ? wheel.removeDeed(i.deedId) : setSheet({ intentionId: i.id, title: i.title, kosha: i.kosha, sphere: i.sphere }))}>
+            <button className="wh-check" aria-pressed={Boolean(i.deedId)} aria-label={i.deedId ? `Undo ${i.title}` : `Done: ${i.title}`} onClick={() => (i.deedId?.startsWith("s:") ? ui.editSpan(i.deedId.slice(2)) : i.deedId ? wheel.removeDeed(i.deedId) : setSheet({ intentionId: i.id, title: i.title, kosha: i.kosha, sphere: i.sphere }))}>
               {i.deedId && <IconCheck size={16} />}
             </button>
             <div className="min-w-0 flex-1">
               <div className="t truncate">{i.title}</div>
-              <div className="s"><span className="inline-flex items-center gap-1.5"><KDot k={i.kosha} /> {KOSHA[i.kosha].en} · saṅkalpa for today</span></div>
+              <div className="s"><span className="inline-flex items-center gap-1.5"><KDot k={i.kosha} /> {KOSHA[i.kosha].en} · saṅkalpa for today{i.deedId?.startsWith("s:") ? (act?.intentionId === i.id ? " · on the thread now" : " · kept on the thread") : ""}</span></div>
             </div>
+            {!i.deedId && <button className="btn btn-sm btn-ghost btn-icon" onClick={() => begin(snapOfIntention(i))} aria-label={`Begin ${i.title} on the thread`} title="Begin it on the thread"><IconPlay size={14} /></button>}
             <button className="btn btn-ghost btn-icon" aria-label="Remove intention" onClick={() => wheel.removeIntention(i.id)}><IconTrash size={15} /></button>
           </div>
         ))}
@@ -128,6 +145,11 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
             ))}
           </div>
         )}
+      </div>
+
+      <div className="wh-card">
+        <div className="wh-h"><div><p className="wh-label m-0">Sūtra · the thread</p><h3 className="mt-1">Today's thread</h3></div><Cite id="BU_3.7.2" /></div>
+        {state.spans.length ? <DayThread state={state} day={today} compact /> : <p className="muted m-0 text-[13.5px]">Begin the thread above, and the hours of your day collect here, each one editable.</p>}
       </div>
 
       <div className="wh-card">
@@ -257,7 +279,9 @@ const DEFAULT_CI = (day: string): CheckIn => ({ day, sattva: 34, rajas: 33, tama
 
 function CheckInCard({ state, today }: { state: WheelState; today: string }) {
   const saved = state.checkins[today];
-  const [c, setC] = useState<CheckIn>(saved ?? DEFAULT_CI(today));
+  // the night's sleep, measured from rest spans on the thread (ChU 6.8.1)
+  const measured = state.spans.length ? sleepMinutes(state.spans, today, Date.now()) : 0;
+  const [c, setC] = useState<CheckIn>(saved ?? { ...DEFAULT_CI(today), ...(measured > 0 ? { sleep: Math.min(11, Math.max(3, Math.round((measured / 60) * 2) / 2)) } : {}) });
   const [dirty, setDirty] = useState(false);
   const set = (p: Partial<CheckIn>) => { setC({ ...c, ...p }); setDirty(true); };
   const g = gunaAdvice(c);
@@ -283,7 +307,7 @@ function CheckInCard({ state, today }: { state: WheelState; today: string }) {
             ))}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="wh-field"><span>Sleep last night: <b className="num text-text">{c.sleep} h</b></span><input type="range" className="wh-range" min={3} max={11} step={0.5} value={c.sleep} onChange={(e) => set({ sleep: Number(e.target.value) })} /></label>
+            <label className="wh-field"><span>Sleep last night: <b className="num text-text">{c.sleep} h</b>{measured > 0 && <> (the thread measured {(measured / 60).toFixed(1)} h <Cite id="ChU_6.8.1" />)</>}</span><input type="range" className="wh-range" min={3} max={11} step={0.5} value={c.sleep} onChange={(e) => set({ sleep: Number(e.target.value) })} /></label>
             <label className="wh-field"><span>Purity of intake (food, media, company): <b className="num text-text">{c.ahara}/5</b> <Cite id="ChU_7.26.2" /></span><input type="range" className="wh-range" min={1} max={5} step={1} value={c.ahara} onChange={(e) => set({ ahara: Number(e.target.value) })} /></label>
           </div>
           <div>
