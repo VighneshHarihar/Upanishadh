@@ -6,7 +6,7 @@ import { TimeWheel, type Mode } from "./TimeWheel";
 import { Cite } from "./bits";
 
 const RINGS = [
-  { name: "Today · 24 hours", text: "Day is prāṇa, night is rayi. Each deed you log is a bead at its hour.", ref: "PU_1.13" },
+  { name: "Today · 24 hours", text: "Day is prāṇa, night is rayi. The inner band is your thread: every span of the day in its sheath's colour, the pleasant in its own, sustaining time paler. Each moment you log is a bead at its hour.", ref: "PU_1.13" },
   { name: "The lunar fortnight", text: "The real moon, computed: the bright half (śukla) and the dark half (kṛṣṇa). Each tithi is a day you filled or left empty.", ref: "PU_1.12" },
   { name: "The sun's year", text: "From the December solstice: the northern course (uttarāyaṇa), then the southern. Past weeks show your wholeness; in Future the rest of the year shows where your current path leads.", ref: "PU_1.9" },
   { name: "A life of three pressings", text: "24 + 44 + 48 = 116 years. Years lived, the year you are in, and the years ahead.", ref: "ChU_3.16.1" },

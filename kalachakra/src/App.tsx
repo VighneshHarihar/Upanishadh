@@ -15,7 +15,9 @@ import { WheelScreen } from "@/components/WheelScreen";
 import { SettingsView } from "@/components/SettingsView";
 import { Welcome } from "@/components/Welcome";
 import { VerseSheet } from "@/components/VerseSheet";
+import { NowPill, SpanSheet, Switcher } from "@/components/ThreadView";
 import { Sheet } from "@/components/bits";
+import { ALL_FLOWS } from "@/lib/canon";
 import { IconChat, IconDownload, IconFuture, IconMoon, IconMore, IconReplay, IconSettings, IconSun, IconToday, IconVow, IconBook, WheelMark } from "@/components/Icons";
 
 const NAV: { id: Tab; label: string; sub: string; icon: (p: { size?: number }) => React.ReactElement }[] = [
@@ -25,7 +27,7 @@ const NAV: { id: Tab; label: string; sub: string; icon: (p: { size?: number }) =
   { id: "future", label: "Future", sub: "āśā", icon: IconFuture },
   { id: "sarathi", label: "Sārathi", sub: "AI", icon: IconChat },
 ];
-const TITLES: Record<Tab, string> = { now: "Today", past: "Past", wheel: "The Wheel", future: "Future", sarathi: "Sārathi", vows: "Vows", flows: "The 26 flows", settings: "Settings" };
+const TITLES: Record<Tab, string> = { now: "Today", past: "Past", wheel: "The Wheel", future: "Future", sarathi: "Sārathi", vows: "Vows & activities", flows: `The ${ALL_FLOWS.length} flows`, settings: "Settings" };
 const TABS = new Set<Tab>(["now", "past", "wheel", "future", "sarathi", "vows", "flows", "settings"]);
 
 export function App() {
@@ -42,6 +44,12 @@ export function App() {
       if (join) {
         ui.startJoin(join[1]);
         history.replaceState(null, "", "#settings"); // the code does not linger in the address bar
+        return;
+      }
+      if (location.hash === "#switch") {
+        // the home-screen shortcut: straight to "what are you doing now?"
+        ui.go("now");
+        ui.openSwitcher();
         return;
       }
       const h = location.hash.slice(1) as Tab;
@@ -79,7 +87,8 @@ export function App() {
           </span>
         </button>
         <div className="flex-1" />
-        {install === "prompt" && <button className="btn btn-sm btn-accent" onClick={promptInstall}><IconDownload size={14} /> Install</button>}
+        {!fresh && <NowPill state={state} />}
+        {install === "prompt" && <button className="btn btn-sm btn-accent hidden sm:inline-flex" onClick={promptInstall}><IconDownload size={14} /> Install</button>}
         <button className="btn btn-ghost btn-icon" onClick={() => setMore(true)} aria-label="More"><IconMore size={20} /></button>
       </header>
 
@@ -113,8 +122,8 @@ export function App() {
       <Sheet open={more} onClose={() => setMore(false)} title="Kālacakra">
         <div className="grid gap-1">
           {([
-            ["vows", "Vows", "The practices that turn your wheel", IconVow],
-            ["flows", "The 26 flows", "Each teaching, its verses and its formula", IconBook],
+            ["vows", "Vows & activities", "The practices that turn your wheel, and the rest of your day", IconVow],
+            ["flows", `The ${ALL_FLOWS.length} flows`, "Each teaching, its verses and its formula", IconBook],
             ["settings", "Settings", "AI model and key, your profile, your data", IconSettings],
           ] as const).map(([t, l, d, I]) => (
             <button key={t} className="menu-item !py-3" onClick={() => { setMore(false); ui.go(t); }}>
@@ -129,6 +138,8 @@ export function App() {
         </div>
       </Sheet>
 
+      <Switcher state={state} today={today} />
+      <SpanSheet state={state} />
       <VerseSheet />
       {toast && (
         <div className="app-toast" role="status">

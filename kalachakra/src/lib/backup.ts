@@ -7,11 +7,23 @@ export async function saveBackup() {
   const { bytes, ext } = await wheel.exportFile();
   const name = `kalachakra-${dayKey()}.${ext}`;
   const type = ext === "sqlite" ? "application/vnd.sqlite3" : "application/json";
+  await saveFile(bytes, name, type, "Kālacakra backup");
+}
+
+/** The thread as a spreadsheet: one row per span (ChronoLog's CSV export, continued). */
+export async function saveThreadCsv() {
+  const { threadCsv } = await import("./thread");
+  const csv = threadCsv(wheel.get().spans, Date.now());
+  await saveFile(new TextEncoder().encode(csv), `kalachakra-thread-${dayKey()}.csv`, "text/csv", "Kālacakra thread");
+}
+
+/** Share a file on phones (Files, Drive, WhatsApp, email…), download it elsewhere. */
+export async function saveFile(bytes: Uint8Array, name: string, type: string, title: string) {
   const file = new File([bytes as BlobPart], name, { type });
   const touch = matchMedia("(pointer: coarse)").matches;
   if (touch && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: "Kālacakra backup" });
+      await navigator.share({ files: [file], title });
       return;
     } catch (e) {
       if ((e as Error).name === "AbortError") return;

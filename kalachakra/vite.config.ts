@@ -21,7 +21,7 @@ export default defineConfig({
         id: base,
         name: "Kālacakra · The Wheel of Becoming",
         short_name: "Kālacakra",
-        description: "Track, plan and project your potential with the Upanishads: vows across five sheaths, a time wheel of past, present and future, and an AI charioteer.",
+        description: "Track, plan and project your potential with the Upanishads: vows across five sheaths, every hour of the day on one continuous thread, a time wheel of past, present and future, and an AI charioteer.",
         lang: "en",
         start_url: base,
         scope: base,
@@ -37,6 +37,7 @@ export default defineConfig({
           { src: "icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
         shortcuts: [
+          { name: "Switch: what are you doing now?", short_name: "Switch", url: `${base}#switch`, icons: [{ src: "icons/icon-192.png", sizes: "192x192" }] },
           { name: "Today", url: `${base}#now`, icons: [{ src: "icons/icon-192.png", sizes: "192x192" }] },
           { name: "The wheel", url: `${base}#wheel`, icons: [{ src: "icons/icon-192.png", sizes: "192x192" }] },
         ],

@@ -16,14 +16,14 @@ export function FlowsView() {
     <div>
       <div className="wh-card">
         <p className="wh-label m-0">The codex</p>
-        <h3 className="mt-1 font-serif text-[24px] font-medium">Sixteen flows that turn the wheel, and ten companions</h3>
+        <h3 className="mt-1 font-serif text-[24px] font-medium">Sixteen flows that turn the wheel, and sixteen companions</h3>
         <p className="m-0 mt-2 text-[14px] leading-relaxed text-text-2">
           A person of sixteen parts, like spokes in a hub <Cite id="PU_6.6" />. Each flow below is a teaching found in the thirteen Principal Upanishads, turned into something the app measures or does. The passages are real published translations, bundled in the app: tap a reference to read it in full, with the Sanskrit. Paraphrases are editorial.
         </p>
         <input className="wh-input mt-3" placeholder="Filter the flows…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter flows" />
       </div>
       <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{FLOWS.filter(match).map((f) => <FlowCard key={f.id} f={f} />)}</div>
-      <h3 className="display mb-0 mt-10 text-[24px]">Companions in the practice</h3>
+      <h3 className="display mb-0 mt-10 text-[24px]">Companions in the practice, and the thread of time</h3>
       <div className="mt-[14px] grid gap-[14px] xl:grid-cols-2">{COMPANIONS.filter(match).map((f) => <FlowCard key={f.id} f={f} />)}</div>
     </div>
   );

@@ -2,11 +2,12 @@
 import { useEffect, useState } from "react";
 import { PROVIDERS, PROVIDER_ORDER, baseFor, isConnected, saveAi, useAi, type ProviderId } from "@/lib/settings";
 import { useWheel, wheel } from "@/lib/store";
-import { saveBackup, pickBackup } from "@/lib/backup";
+import { saveBackup, saveThreadCsv, pickBackup } from "@/lib/backup";
+import { notificationsAllowed, setAlerts, useAlerts } from "@/lib/alerts";
 import { lastSavedAt, onSaved, storageMode } from "@/lib/persist";
 import { promptInstall, useInstall } from "@/lib/pwa";
 import { ui } from "@/lib/ui";
-import { IconDownload, IconEye, IconEyeOff, IconExternal, IconTrash } from "./Icons";
+import { IconBell, IconDownload, IconEye, IconEyeOff, IconExternal, IconTrash } from "./Icons";
 import { Cite } from "./bits";
 import { SyncPanel } from "./SyncPanel";
 
@@ -14,6 +15,7 @@ export function SettingsView() {
   const ai = useAi();
   const state = useWheel();
   const install = useInstall();
+  const alerts = useAlerts();
   const p = PROVIDERS[ai.provider];
   const [show, setShow] = useState(false);
   const [models, setModels] = useState<string[] | null>(null);
@@ -83,6 +85,15 @@ export function SettingsView() {
       </section>
 
       <section className="wh-card">
+        <div className="wh-h"><div><p className="wh-label m-0">Sūtra · the thread</p><h3 className="mt-1">The measure's alert</h3></div><Cite id="MuU_2.2.4" /></div>
+        <p className="m-0 mb-3 text-[13.5px] text-text-3">When what you are doing reaches its measure in minutes, Kālacakra says so once: as a notification while it is in the background, or a gentle buzz while it is open. A web app cannot wake itself after the phone closes it, so keep it open or in the background to hear it.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={`btn btn-sm ${alerts ? "btn-accent" : ""}`} aria-pressed={alerts} onClick={() => setAlerts(!alerts)}><IconBell size={14} /> {alerts ? "Alerts on" : "Alerts off"}</button>
+          {alerts && typeof Notification !== "undefined" && !notificationsAllowed() && <span className="text-[12.5px] text-text-3">{Notification.permission === "denied" ? "Notifications are blocked for this site; alerts show inside the app." : "Allow notifications when asked, to hear it in the background."}</span>}
+        </div>
+      </section>
+
+      <section className="wh-card">
         <div className="wh-h"><h3>The app</h3></div>
         {install === "installed" && <p className="m-0 text-[13.5px] text-text-2">Installed: you are using Kālacakra as an app. It works offline.</p>}
         {install === "prompt" && <button className="btn btn-accent" onClick={promptInstall}><IconDownload size={15} /> Install Kālacakra</button>}
@@ -95,16 +106,17 @@ export function SettingsView() {
       <section className="wh-card">
         <div className="wh-h"><h3>Your data</h3><span className={`chip ${mode === "sqlite" ? "chip-accent" : ""}`}>{mode === "sqlite" ? "SQLite database" : "browser storage"}</span></div>
         <p className="m-0 mb-3 text-[13.5px] text-text-3">
-          {state.vows.length} vows · {state.deeds.length} deeds · {Object.keys(state.checkins).length} check-ins · {state.aims.length} aims.{" "}
+          {state.vows.length} vows · {state.deeds.length} deeds · {state.spans.length} spans on the thread · {state.activities.filter((a) => !a.archived).length} activities · {Object.keys(state.checkins).length} check-ins · {state.aims.length} aims.{" "}
           {mode === "sqlite"
             ? <>Everything lives in a SQLite database on this device{saved ? `, saved ${new Date(saved).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}. Export it as a <b>.sqlite</b> file to keep a backup or move to a new phone; import that file and everything is back. The file opens in any SQLite tool too.</>
             : <>SQLite is not available in this browser, so the wheel is kept in browser storage and exports as JSON.</>}
         </p>
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-sm btn-accent" onClick={() => saveBackup()}><IconDownload size={14} /> Export {mode === "sqlite" ? "database" : "backup"}</button>
-          <button className="btn btn-sm" onClick={() => { if (!state.deeds.length || confirm("Importing replaces everything on this device with the backup. Continue?")) pickBackup(() => ui.go("now")); }}>Import database</button>
+          <button className="btn btn-sm" onClick={() => saveThreadCsv()} disabled={!state.spans.length}><IconDownload size={14} /> Thread as CSV</button>
+          <button className="btn btn-sm" onClick={() => { if ((!state.deeds.length && !state.spans.length) || confirm("Importing replaces everything on this device with the backup. Continue?")) pickBackup(() => ui.go("now")); }}>Import database</button>
           <button className="btn btn-sm" onClick={() => { if (confirm("Replace your wheel with the 84-day sample life? Export first if you want to keep yours.")) { wheel.loadSample(); ui.go("now"); } }}>Load sample life</button>
-          <button className="btn btn-sm btn-ghost text-preyas" onClick={() => { if (confirm("Erase every vow, deed and check-in on this device? This cannot be undone.")) { wheel.reset(); ui.go("now"); } }}><IconTrash size={14} /> Erase all</button>
+          <button className="btn btn-sm btn-ghost text-preyas" onClick={() => { if (confirm("Erase every vow, deed, span and check-in on this device? This cannot be undone.")) { wheel.reset(); ui.go("now"); } }}><IconTrash size={14} /> Erase all</button>
         </div>
         <p className="mb-0 mt-3 text-[12px] text-text-4">Your AI key is never put in the database file. Clearing this site's data in the browser erases the database: export now and then.</p>
       </section>
@@ -112,7 +124,7 @@ export function SettingsView() {
       <section className="wh-card">
         <div className="wh-h"><h3>About</h3></div>
         <p className="m-0 text-[13.5px] leading-relaxed text-text-3">
-          Kālacakra turns teachings of the thirteen Principal Upanishads into a practical tracker; every mechanism cites its passage (see The 26 flows). Translations come from the UpaSārathi corpus. It measures actions, never your worth or the Self <Cite id="MuU_1.2.12" />. It is not medical or psychological advice.
+          Kālacakra turns teachings of the thirteen Principal Upanishads into a practical tracker; every mechanism cites its passage (see The flows). Version 2 strings every hour of the day on one continuous thread, so time spent and what you become are one record. Translations come from the UpaSārathi corpus. It measures actions, never your worth or the Self <Cite id="MuU_1.2.12" />. It is not medical or psychological advice.
         </p>
       </section>
     </div>

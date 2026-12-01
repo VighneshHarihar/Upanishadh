@@ -1,8 +1,15 @@
-// A deterministic sample wheel: 84 days of a plausible life, so a first visit shows every view alive.
-import type { Kosha } from "./canon.ts";
-import { addDays, rng, type CheckIn, type Deed, type Vow, type WheelState, type Aim, type Intention } from "./engine.ts";
+// A deterministic sample wheel: 84 days of a plausible life, so a first visit shows every view alive. The last ten
+// days are also lived on the thread (continuous time): the timed vows are done as spans there rather than ticked.
+import { DEFAULT_ACTIVITIES, type Kosha } from "./canon.ts";
+import { addDays, dayStartMs, rng, sleepMinutes, type CheckIn, type Deed, type Span, type Vow, type WheelState, type Aim, type Intention } from "./engine.ts";
+import { snapOfActivity, snapOfVow, type Snap } from "./thread.ts";
 
-export function sampleState(today: string, seed = 108): WheelState {
+/** Vows that take time: on thread days they are spans, not ticks. */
+const TIMED = new Set(["v-move", "v-breath", "v-journal", "v-deep", "v-read", "v-sit"]);
+const THREAD_DAYS = 10;
+
+/** `now` bounds today's part of the thread (default: 6:30 pm of `today`, so the sample is deterministic). */
+export function sampleState(today: string, seed = 108, now: number = dayStartMs(today) + 18.5 * 3600000): WheelState {
   const r = rng(seed);
   const start = addDays(today, -83);
   const vows: Vow[] = [
@@ -40,6 +47,7 @@ export function sampleState(today: string, seed = 108): WheelState {
       if (roll < p) {
         const full = r() < 0.86;
         const k = r();
+        if (i >= 84 - THREAD_DAYS && TIMED.has(v.id)) { r(); good++; continue; } // lived on the thread instead
         deeds.push({
           id: nid(), day, at: `${day}T${String(i === 83 ? 6 + Math.floor(r() * 3) : 6 + Math.floor(r() * 15)).padStart(2, "0")}:${String(Math.floor(r() * 60)).padStart(2, "0")}:00`,
           title: full ? v.title : v.ember, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", minutes: full ? Math.round(v.minutes * (0.8 + r() * 0.5)) : 0,
@@ -55,7 +63,7 @@ export function sampleState(today: string, seed = 108): WheelState {
     const past = i < 83;
     if (r() < 0.25 && past) deeds.push({ id: nid(), day, at: `${day}T18:30:00`, title: pick(r, ["Helped a colleague", "Cooked for family", "Long walk with a friend", "Called my mother"]), kosha: pick(r, ["manas", "ananda", "anna"] as Kosha[]), sphere: "inner", quality: "shreyas", minutes: 30, planned: false, shraddha: true });
     const pPre = i >= 28 && i < 42 ? 0.75 : i >= 77 ? 0.4 : 0.32 - Math.min(0.12, i / 500);
-    if (r() < pPre && past) {
+    if (r() < pPre && past && i < 84 - THREAD_DAYS) {
       deeds.push({ id: nid(), day, at: `${day}T${String(20 + Math.floor(r() * 3))}:40:00`, title: pick(r, ["Doom-scrolled", "Late-night series binge", "Junk food", "Skipped workout for the couch"]), kosha: pick(r, ["manas", "anna", "prana"] as Kosha[]), sphere: "outer", quality: "preyas", minutes: 30 + Math.floor(r() * 60), planned: false });
       bad++;
     }
@@ -88,8 +96,83 @@ export function sampleState(today: string, seed = 108): WheelState {
       deeds.push(d);
       it.deedId = d.id;
     }
-  return { v: 1, profile: { birthYear: new Date().getFullYear() - 31, lifespan: 116, onboarded: true }, vows, deeds, intentions, checkins, aims, reviews: [] };
+  const spans = sampleThread(today, vows, seed, now);
+  for (const day of Object.keys(checkins)) {
+    if (day < addDays(today, -THREAD_DAYS + 1)) continue;
+    const m = sleepMinutes(spans, day, now);
+    if (m > 0) checkins[day] = { ...checkins[day], sleep: Math.round((m / 60) * 2) / 2 };
+  }
+  return { v: 1, profile: { birthYear: new Date().getFullYear() - 31, lifespan: 116, onboarded: true }, vows, deeds, intentions, checkins, aims, reviews: [], activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })), spans };
 }
+
+/** Ten days of continuous time, from 11 pm the night before, up to `now` (the last span stays open). */
+function sampleThread(today: string, vows: Vow[], seed: number, now: number): Span[] {
+  const r = rng(seed + 1);
+  const A = new Map(DEFAULT_ACTIVITIES.map((a) => [a.id, snapOfActivity(a)]));
+  const V = new Map(vows.map((v) => [v.id, snapOfVow(v)]));
+  const a = (id: string) => A.get(id)!;
+  const spans: Span[] = [];
+  const first = addDays(today, -THREAD_DAYS + 1);
+  let t = dayStartMs(first) - 60 * 60000;
+  let n = 0;
+  let open = false;
+  const put = (snap: Snap, minutes: number, extra: Partial<Span> = {}) => {
+    if (open) return;
+    const end = t + Math.round(minutes) * 60000;
+    if (end >= now) {
+      spans.push({ id: `s${++n}`, start: t, end: null, ...snap, ...extra });
+      open = true;
+      return;
+    }
+    spans.push({ id: `s${++n}`, start: t, end, ...snap, ...extra });
+    t = end;
+  };
+  const between = (lo: number, hi: number) => lo + r() * (hi - lo);
+  const vow = (id: string, p: number, mins: number) => {
+    if (r() < p) put(V.get(id)!, mins * between(0.85, 1.2), r() < 0.5 ? { vidya: true, shraddha: r() < 0.6, upanishad: r() < 0.5 } : {});
+  };
+  for (let i = 0; i < THREAD_DAYS && !open; i++) {
+    const day = addDays(first, i);
+    const weekend = [0, 6].includes(new Date(dayStartMs(day) + 12 * 3600000).getDay());
+    const wake = Math.max(dayStartMs(day) + between(6.1, weekend ? 8 : 7) * 3600000, t + 5 * 3600000);
+    put(a("k-sleep"), (wake - t) / 60000);
+    vow("v-breath", 0.85, 10);
+    put(a("k-eat"), between(20, 35));
+    if (!weekend) {
+      put(a("k-errands"), between(25, 40));
+      if (r() < 0.75) vow("v-deep", 1, 90);
+      else put(a("k-meet"), between(40, 70));
+      put(a("k-meet"), between(30, 60));
+      put(a("k-code"), between(60, 120));
+      if (r() < 0.3) put(a("k-social"), between(15, 35));
+      put(a("k-eat"), between(30, 45));
+      put(a("k-code"), between(70, 120));
+      put(a(r() < 0.5 ? "k-ideas" : "k-repos"), between(30, 50));
+      put(a("k-meet"), between(20, 40));
+      put(a("k-errands"), between(25, 45));
+    } else {
+      put(a("k-chores"), between(40, 80));
+      put(a(r() < 0.5 ? "k-motion" : "k-art"), between(60, 150));
+      put(a("k-eat"), between(40, 60));
+      put(a("k-friends"), between(90, 180));
+      put(a("k-play"), between(30, 70));
+    }
+    if (r() < 0.6) vow("v-move", 1, 30);
+    else put(a("k-chores"), between(15, 30));
+    put(a("k-family"), between(50, 100));
+    put(a("k-eat"), between(30, 45));
+    vow("v-read", 0.7, 30);
+    if (r() < 0.65) put(a(r() < 0.5 ? "k-tv" : "k-social"), between(30, 110));
+    // the evening, until bed somewhere between 10:30 and 11:30 pm
+    const bed = dayStartMs(day) + between(22.5, 23.5) * 3600000;
+    while (!open && t < bed - 25 * 60000) put(a(pickOf(r, ["k-family", "k-readfun", "k-tv", "k-chores", "k-social", "k-call", "k-play"])), Math.min((bed - t) / 60000, between(30, 90)));
+    vow("v-journal", 0.6, 10);
+    vow("v-sit", 0.65, 15);
+  }
+  if (!open) put(a("k-sleep"), 24 * 60);
+  return spans;
+}
+const pickOf = <T,>(r: () => number, xs: T[]): T => xs[Math.floor(r() * xs.length)];
 function pick<T>(r: () => number, xs: T[]): T {
   return xs[Math.floor(r() * xs.length)];
 }

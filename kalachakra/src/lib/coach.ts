@@ -5,9 +5,10 @@ import { ALL_FLOWS, KOSHA, KOSHAS, refLabel } from "./canon";
 import { summarize, type WheelState } from "./engine";
 import { VERSES } from "./verses";
 
-export type CoachTask = "read" | "plan" | "choice" | "branches" | "review" | "chat";
+export type CoachTask = "read" | "time" | "plan" | "choice" | "branches" | "review" | "chat";
 export const TASKS: Record<CoachTask, { label: string; hint: string; placeholder?: string; needsInput: boolean }> = {
   read: { label: "Read my wheel", hint: "A charioteer's reading of where you stand today, and the one move that matters most.", needsInput: false },
+  time: { label: "Where my time goes", hint: "A reading of your thread: the good, sustaining and pleasant hours of your week, your sleep, and one hour to reclaim.", needsInput: false },
   plan: { label: "Turn an aim into vows", hint: "Describe something you want. Get saṅkalpa → vows → embers mapped to the five sheaths, ready to import.", placeholder: "e.g. I want to run a half marathon by June and stop feeling scattered at work", needsInput: true },
   choice: { label: "Śreyas or preyas?", hint: "A decision you face. The good and the pleasant are separated, as in Kaṭha 1.2.", placeholder: "e.g. Take the higher-paying job that leaves no evenings, or stay and build my own thing?", needsInput: true },
   branches: { label: "Narrate my branches", hint: "Where each path leads from your actual numbers, and what would tip you onto the northern one.", needsInput: false },
@@ -21,23 +22,26 @@ function canonText(): string {
   for (const f of ALL_FLOWS) {
     lines.push(`## ${f.n}. ${f.iast}: ${f.title}`);
     lines.push(`Teaching (paraphrase): ${f.teaching}`);
-    lines.push(`In the app: ${f.mechanism.slice(0, 260)}`);
-    for (const r of f.refs.slice(0, 2)) {
+    lines.push(`In the app: ${f.mechanism.slice(0, f.n <= 16 ? 260 : 170)}`);
+    // the sixteen flows quote two passages, the companions one (the rest are listed by reference)
+    const quoted = f.n <= 16 ? 2 : 1;
+    for (const r of f.refs.slice(0, quoted)) {
       const v = verses[r];
       if (!v) continue;
       const text = v.tr;
       // centre the excerpt on the flow's key line, and keep the whole canon under the relay's 24k-character limit
       const at = r === f.refs[0] && f.focus ? Math.max(0, text.indexOf(f.focus)) : 0;
-      const t = text.slice(at, at + 200);
-      lines.push(`[${v.label}] “${at ? "…" : ""}${t}${at + 200 < text.length ? "…" : ""}”`);
+      const len = f.n <= 16 ? 200 : 130;
+      const t = text.slice(at, at + len);
+      lines.push(`[${v.label}] “${at ? "…" : ""}${t}${at + len < text.length ? "…" : ""}”`);
     }
-    if (f.refs.length > 2) lines.push(`Also: ${f.refs.slice(2).map((r) => `[${refLabel(r)}]`).join(" ")}`);
+    if (f.refs.length > quoted) lines.push(`Also: ${f.refs.slice(quoted).map((r) => `[${refLabel(r)}]`).join(" ")}`);
     lines.push("");
   }
   return lines.join("\n");
 }
 
-const SYSTEM = () => `You are the Sārathi, the charioteer of Kaṭha Upaniṣad 1.3.3: the steady intellect that drives. You coach one person through "Kālacakra, the Wheel of Becoming", a practical potential tracker built on the 13 Principal Upanishads. You are warm, direct and practical, never preachy, never flattering. You choose śreyas (the good) over preyas (the pleasant) in what you say too: if the data shows drift, say so kindly and plainly.
+const SYSTEM = () => `You are the Sārathi, the charioteer of Kaṭha Upaniṣad 1.3.3: the steady intellect that drives. You coach one person through "Kālacakra, the Wheel of Becoming", a practical potential tracker built on the 13 Principal Upanishads. Their day is also recorded as one continuous thread of time (every minute belongs to one span; spans are good, sustaining or pleasant), and time spent on the good or the pleasant counts as deeds. You are warm, direct and practical, never preachy, never flattering. You choose śreyas (the good) over preyas (the pleasant) in what you say too: if the data shows drift, say so kindly and plainly.
 
 Rules:
 - Ground every teaching in the passages below. Cite them exactly in square brackets, like [KaU 1.2.2]. Cite ONLY references that appear below; never invent a verse, a quote or a reference.
@@ -53,6 +57,7 @@ ${canonText()}`;
 
 const PROMPT: Record<CoachTask, (input: string) => string> = {
   read: () => "Read my wheel. 1) Where I stand (two or three observations with numbers). 2) The leak: where my kāma → kratu → karma pipeline loses most. 3) The one move for today, with its ember version. 4) One line to remember, with a citation.",
+  time: () => "Read my thread, the continuous record of my hours [MaiU 6.15]. 1) Where my time goes: the good, the sustaining and the pleasant, with numbers. 2) The hour to reclaim: which pleasant activity, at what time of day, and which of my vows to give it to [KaU 1.2.2]. 3) Sleep, from my rest spans [ChU 6.8.1]. 4) One switch to make tomorrow, at a named time. If the thread has not begun, explain in three lines why to begin it [BU 3.7.2].",
   plan: (aim) => `My aim: "${aim}".
 Turn it into practice. Reply with ONLY a JSON object (no prose, no code fence) of this shape:
 {"aim":{"title":string,"boon":"peace"|"fire"|"truth","kosha":"anna"|"prana"|"manas"|"vijnana"|"ananda","why":string,"weeks":number},

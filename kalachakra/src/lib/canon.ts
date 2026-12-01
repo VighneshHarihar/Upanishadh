@@ -161,7 +161,7 @@ export const FLOWS: Flow[] = [
   },
 ];
 
-/** Ten companions: teachings used throughout the practice. */
+/** Sixteen companions, a second moon of sixteen digits: teachings used throughout the practice (17–26), and the thread of time that the year is made of (27–32, BU 1.5.14). */
 export const COMPANIONS: Flow[] = [
   { id: "banyan", n: 17, iast: "Nyagrodha", title: "The banyan in the seed", refs: ["ChU_6.12.2"], where: "future",
     teaching: "Break the seed and you see nothing; from that subtle essence the great banyan stands. Have faith.",
@@ -195,6 +195,27 @@ export const COMPANIONS: Flow[] = [
   { id: "limit", n: 26, iast: "Nāsty akṛtaḥ kṛtena", title: "What doing cannot reach", refs: ["MuU_1.2.12", "IU_1"], where: "wheel",
     teaching: "Having examined the worlds won by action, the seeker sees: the uncreated is not reached by what is made. Enjoy by letting go; do not covet.",
     mechanism: "The honest limit of this tool. It measures actions, never your worth or the Self. Scores track the process, not outcomes, so that you can act and let the fruit go." },
+  // ── The thread of time (v2): the continuous day, woven into the same wheel ──
+  { id: "sutra", n: 27, iast: "Sūtra", deva: "वायुर्वै गौतम तत्सूत्रम्", title: "One unbroken thread through the day", refs: ["BU_3.7.2", "MuU_2.2.5"], where: "now",
+    teaching: "There is a thread by which this world, the next and all beings are strung together; when it is loosened, the limbs fall apart. On the one Self are woven heaven, earth, the space between and the mind.",
+    mechanism: "Your day is one thread. There is always exactly one thing you are doing now; beginning the next ends the last at the same instant, so every minute since the thread began belongs to exactly one span, with no gaps and no overlaps. One tap switches.",
+    formula: "end(spanₙ) = start(spanₙ₊₁);  at most one open span, and it is the last" },
+  { id: "kala-pacati", n: 28, iast: "Kālaḥ pacati", title: "Time cooks all beings", refs: ["MaiU_6.15", "MaiU_6.14"], focus: "Time that cooks", where: "past",
+    teaching: "Brahman has two forms, time and the timeless. Time, which has parts, is the year; through it creatures grow. It is time that cooks all things in the great Self.",
+    mechanism: "Where the time went: hours per sheath and per activity for a day, a week, a month or a year, each activity against its measure, and your sleep. Every span of the good or the pleasant also enters your sheaths as a deed of that length, so time spent is what you become.",
+    formula: "potency(span) = potency of a deed of the span's minutes, split at local midnight;  ember when a vow's span is under half its minutes" },
+  { id: "annam", n: 29, iast: "Annaṃ na nindyāt", title: "The sustaining hours are not to be despised", refs: ["TU_3.7", "TU_3.9"], where: "now",
+    teaching: "His vow is that he should not speak ill of food; his vow is that he should make food plentiful. Breath is food and the body is its eater: one food is lodged in another.",
+    mechanism: "Besides the good and the pleasant, an hour can be sustaining: sleep, meals, chores, commuting. Sustaining time holds the chariot together. It neither builds a sheath nor erodes one, so it is counted, never judged." },
+  { id: "svapiti", n: 30, iast: "Svapiti", deva: "स्वमपीतो भवति", title: "Sleep: going back to one's own", refs: ["ChU_6.8.1", "BU_4.3.19", "MaU_5"], where: "now",
+    teaching: "When a person sleeps, he has become one with being; he has gone to his own. As a tired hawk folds its wings and flies to its nest, so the self hastens to that state where it desires nothing and sees no dream.",
+    mechanism: "Spans marked as rest are measured as the night's sleep (from 6 pm to 2 pm the next day). The evening check-in is filled from them, and the Past view shows your average night." },
+  { id: "apramatta", n: 31, iast: "Apramattena veddhavyam", title: "Every activity has its measure", refs: ["MuU_2.2.4", "KaU_2.3.11"], where: "past",
+    teaching: "Om is the bow, the self is the arrow, Brahman the target: it is hit by one who is not careless. Yoga comes and goes, so be vigilant.",
+    mechanism: "Every activity can carry a measure in minutes. While it runs, the wheel shows how far you are into it and when it will be complete, can alert you at the mark, and compares actual time to the measure day by day." },
+  { id: "satyam", n: 32, iast: "Satyaṃ vada", title: "Mend the record, keep it true", refs: ["TU_1.11", "ChU_7.13.1"], where: "past",
+    teaching: "Speak the truth. Practise righteousness. Make no mistake about study. Memory is greater than space.",
+    mechanism: "The past can be corrected without breaking the thread: move the boundary between two spans and both move together; split a span; paint in a block you forgot; remove one and its neighbour closes the gap. Every edit keeps every minute accounted for." },
 ];
 
 export const ALL_FLOWS = [...FLOWS, ...COMPANIONS];
@@ -253,5 +274,64 @@ export const TEMPLATES: VowTemplate[] = [
   { title: "Serve or give, without being asked", kosha: "ananda", cadence: 2, minutes: 30, ember: "One small anonymous kindness", why: "Datta: give (BU 5.2.3)." },
 ];
 
+/**
+ * The quality of an hour. A deed is śreyas or preyas (KaU 1.2.1); time can also be sustaining (TU 3.7): sleep, meals,
+ * chores. Sustaining time is counted on the thread but neither builds nor erodes a sheath.
+ */
+export type TimeQuality = "shreyas" | "preyas" | "sustain";
+export const TIME_QUALITY: Record<TimeQuality, { iast: string; en: string; desc: string; color: string; ref: string }> = {
+  shreyas: { iast: "Śreyas", en: "Good", desc: "builds the sheath, even if hard", color: "var(--accent)", ref: "KaU_1.2.2" },
+  sustain: { iast: "Annam", en: "Sustaining", desc: "holds the chariot: sleep, food, chores", color: "var(--text-3)", ref: "TU_3.7" },
+  preyas: { iast: "Preyas", en: "Pleasant", desc: "pleasant now, costly later", color: "var(--preyas)", ref: "KaU_1.2.1" },
+};
+
+/** Kriyā: anything the hours of a day go to. Vows are kriyā too; these are the rest of the day. */
+export interface Activity {
+  id: string;
+  title: string;
+  kosha: Kosha;
+  sphere: "outer" | "inner";
+  quality: TimeQuality;
+  /** Its measure in minutes (0 = none): progress and the alert while it runs, target in the ledger. */
+  minutes: number;
+  /** Counts as the night's sleep (ChU 6.8.1). */
+  rest?: boolean;
+  order: number;
+  archived?: boolean;
+}
+const act = (id: string, title: string, kosha: Kosha, quality: TimeQuality, minutes: number, order: number, rest?: boolean): Activity => ({
+  id, title, kosha, sphere: KOSHA[kosha].sphere, quality, minutes, order, ...(rest ? { rest: true } : {}),
+});
+/** The default activities: the whole day, sheath by sheath. Stable ids, so devices seeding them agree. */
+export const DEFAULT_ACTIVITIES: Activity[] = [
+  act("k-sleep", "Sleep", "anna", "sustain", 480, 0, true),
+  act("k-nap", "Napping / Resting", "anna", "sustain", 30, 1, true),
+  act("k-eat", "Meal Prep / Eating", "anna", "sustain", 30, 2),
+  act("k-gym", "Workout / Gym Session", "anna", "shreyas", 60, 3),
+  act("k-run", "Running / Walking", "anna", "shreyas", 30, 4),
+  act("k-errands", "Commute / Errands", "anna", "sustain", 30, 5),
+  act("k-breathe", "Meditating / Breathing", "prana", "shreyas", 15, 10),
+  act("k-yoga", "Yoga / Stretching", "prana", "shreyas", 20, 11),
+  act("k-chores", "Unwinding / Mindless Chores", "prana", "sustain", 20, 12),
+  act("k-call", "Catching up / Phone Call", "manas", "shreyas", 30, 20),
+  act("k-family", "Quality Time with Family", "manas", "shreyas", 60, 21),
+  act("k-friends", "Hanging out with Friends", "manas", "shreyas", 90, 22),
+  act("k-journal", "Writing / Journaling", "manas", "shreyas", 30, 23),
+  act("k-readfun", "Reading for Pleasure", "manas", "shreyas", 30, 24),
+  act("k-tv", "Watching Movies / TV Shows", "manas", "preyas", 60, 25),
+  act("k-gaming", "Gaming", "manas", "preyas", 45, 26),
+  act("k-social", "Social Media / Browsing", "manas", "preyas", 20, 27),
+  act("k-deep", "Deep Focused Work", "vijnana", "shreyas", 90, 30),
+  act("k-code", "Coding / Software Development", "vijnana", "shreyas", 60, 31),
+  act("k-ideas", "Brainstorming & Ideation", "vijnana", "shreyas", 30, 32),
+  act("k-meet", "Meetings / Administrative Tasks", "vijnana", "sustain", 30, 33),
+  act("k-repos", "Managing Repositories & Permissions", "vijnana", "sustain", 30, 34),
+  act("k-money", "Financial Planning / Housing & Property Operations", "vijnana", "sustain", 45, 35),
+  act("k-motion", "Digital Video Animation & Motion Graphics", "ananda", "shreyas", 60, 40),
+  act("k-art", "Design & Art Projects", "ananda", "shreyas", 45, 41),
+  act("k-play", "Hobbies & Play", "ananda", "shreyas", 40, 42),
+  act("k-serve", "Community / Society Service", "ananda", "shreyas", 45, 43),
+];
+
 /** Every verse the Wheel quotes: loaded at build time from the corpus. */
-export const ALL_REFS = [...new Set([...ALL_FLOWS.flatMap((f) => f.refs), ...SAVANA.map((s) => s.ref), ...Object.values(BRANCH).map((b) => b.ref), ...Object.values(BOON).map((b) => b.ref)])];
+export const ALL_REFS = [...new Set([...ALL_FLOWS.flatMap((f) => f.refs), ...SAVANA.map((s) => s.ref), ...Object.values(BRANCH).map((b) => b.ref), ...Object.values(BOON).map((b) => b.ref), ...Object.values(TIME_QUALITY).map((q) => q.ref)])];

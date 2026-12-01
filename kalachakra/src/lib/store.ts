@@ -1,17 +1,25 @@
 // The wheel's state in memory, backed by the on-device SQLite database (./persist.ts). Reads are synchronous
 // for the UI; every change is saved to the database shortly after.
 import { useSyncExternalStore } from "react";
-import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Vow, type WheelState, type Profile } from "./engine";
+import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Span, type Vow, type WheelState, type Profile } from "./engine";
+import { DEFAULT_ACTIVITIES, type Activity } from "./canon";
 import { sampleState } from "./sample";
 import { exportFile, importFile, openStore, persist } from "./persist";
 import { stampChanges } from "./sync-merge";
+import { ThreadError, annotate, moveEnd, moveStart, paint, relabel, remove, split, switchTo, type Snap } from "./thread";
 
 let state: WheelState = EMPTY_STATE;
 const listeners = new Set<() => void>();
 
+/** A wheel with no activities yet gets the default day, sheath by sheath (stable ids, so devices agree). */
+const seeded = (s: WheelState): WheelState => (s.activities?.length ? s : { ...s, activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })) });
+
 /** Load the database before the first render. */
 export async function initStore() {
-  state = await openStore();
+  const loaded = await openStore();
+  const withActs = seeded({ ...EMPTY_STATE, ...loaded });
+  state = withActs === loaded ? loaded : stampChanges(loaded, withActs, Date.now());
+  if (state !== loaded) persist(state);
 }
 const load = () => state;
 const changeListeners = new Set<() => void>();
@@ -41,11 +49,40 @@ export function useWheel(): WheelState {
   );
 }
 
+/**
+ * Apply one change to the thread. Returns an error message instead of saving when the change would break the thread.
+ * A saṅkalpa begun on the thread is kept by that span (its deed is the span); it is released if the span goes.
+ */
+function threadOp(f: (spans: Span[], now: number) => Span[]): string | null {
+  const s = load();
+  let spans: Span[];
+  try {
+    spans = f(s.spans, Date.now());
+  } catch (e) {
+    if (e instanceof ThreadError) return e.message;
+    throw e;
+  }
+  if (spans === s.spans) return null;
+  const byIntent = new Map(spans.filter((x) => x.intentionId).map((x) => [x.intentionId!, x.id]));
+  const intentions = s.intentions.map((i) => {
+    const sid = byIntent.get(i.id);
+    if (sid && !i.deedId) return { ...i, deedId: `s:${sid}` };
+    if (i.deedId?.startsWith("s:") && !spans.some((x) => `s:${x.id}` === i.deedId && x.intentionId === i.id)) {
+      if (sid) return { ...i, deedId: `s:${sid}` };
+      const { deedId: _d, ...rest } = i;
+      return rest;
+    }
+    return i;
+  });
+  save({ ...s, spans, intentions });
+  return null;
+}
+
 export const wheel = {
   get: load,
   replace: (s: WheelState) => save(s),
-  loadSample: () => save(sampleState(dayKey())),
-  reset: () => save({ ...EMPTY_STATE, profile: { ...EMPTY_STATE.profile } }),
+  loadSample: () => save(sampleState(dayKey(), 108, Date.now())),
+  reset: () => save(seeded({ ...EMPTY_STATE, profile: { ...EMPTY_STATE.profile } })),
   setProfile: (p: Partial<Profile>) => mut((s) => ({ ...s, profile: { ...s.profile, ...p } })),
 
   addVow: (v: Omit<Vow, "id" | "created"> & { created?: string }) => mut((s) => {
@@ -89,6 +126,27 @@ export const wheel = {
 
   saveReview: (r: Review) => mut((s) => ({ ...s, reviews: [...s.reviews.filter((x) => x.week !== r.week), r] })),
 
+  // ── kriyā: the activities of the day ──
+  addActivity: (a: Omit<Activity, "id" | "order">) => {
+    const act: Activity = { ...a, id: uid("k"), order: Math.max(0, ...load().activities.map((x) => x.order)) + 1 };
+    mut((s) => ({ ...s, activities: [...s.activities, act] }));
+    return act;
+  },
+  updateActivity: (id: string, patch: Partial<Activity>) => mut((s) => ({ ...s, activities: s.activities.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
+
+  // ── the thread (BU 3.7.2): every change keeps it continuous, or is refused with a reason ──
+  thread: {
+    /** Begin something now (or `minutesAgo`): whatever was being done ends at that instant. */
+    begin: (snap: Snap, minutesAgo = 0) => threadOp((sp, now) => switchTo(sp, snap, now - Math.max(0, minutesAgo) * 60000, uid("s"), now)),
+    paint: (snap: Snap, from: number, to: number) => threadOp((sp, now) => paint(sp, snap, from, to, () => uid("s"), now)),
+    moveStart: (id: string, to: number) => threadOp((sp, now) => moveStart(sp, id, to, now)),
+    moveEnd: (id: string, to: number) => threadOp((sp, now) => moveEnd(sp, id, to, now)),
+    split: (id: string, at: number, snap?: Snap) => threadOp((sp, now) => split(sp, id, at, uid("s"), now, snap)),
+    relabel: (id: string, snap: Snap) => threadOp((sp) => relabel(sp, id, snap)),
+    annotate: (id: string, patch: Partial<Pick<Span, "notes" | "vidya" | "shraddha" | "upanishad">>) => threadOp((sp) => annotate(sp, id, patch)),
+    remove: (id: string) => threadOp((sp) => remove(sp, id)),
+  },
+
   /** Replace the state with a merged copy from sync: its stamps are kept as they are, not restamped. */
   applySynced: (next: WheelState) => {
     state = next;
@@ -101,7 +159,7 @@ export const wheel = {
   importFile: async (file: File) => {
     const prev = state;
     // an import replaces everything; stamping it makes the replacement travel to synced devices too
-    state = stampChanges(prev, await importFile(file), Date.now());
+    state = stampChanges(prev, seeded({ ...EMPTY_STATE, ...(await importFile(file)) }), Date.now());
     persist(state);
     listeners.forEach((l) => l());
     changeListeners.forEach((l) => l());

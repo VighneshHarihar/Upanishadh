@@ -8,8 +8,12 @@ interface Ui {
   toast: { id: number; text: string; action?: { label: string; run: () => void } } | null;
   /** A sync code arriving in a link (#join=…), waiting for the passphrase. */
   joinCode: string | null;
+  /** The switcher: what are you doing now? (open from anywhere, two taps to switch) */
+  switcher: boolean;
+  /** A span of the thread open for editing. */
+  span: string | null;
 }
-let state: Ui = { tab: "now", verse: null, toast: null, joinCode: null };
+let state: Ui = { tab: "now", verse: null, toast: null, joinCode: null, switcher: false, span: null };
 const listeners = new Set<() => void>();
 const set = (p: Partial<Ui>) => {
   state = { ...state, ...p };
@@ -40,6 +44,9 @@ export const ui = {
   startJoin: (code: string) => set({ joinCode: code, tab: "settings" }),
   clearJoin: () => set({ joinCode: null }),
   closeVerse: () => set({ verse: null }),
+  openSwitcher: () => set({ switcher: true }),
+  closeSwitcher: () => set({ switcher: false }),
+  editSpan: (id: string | null) => set({ span: id }),
   toast(text: string, action?: { label: string; run: () => void }, ms = 3500) {
     clearTimeout(toastTimer);
     set({ toast: { id: Date.now(), text, action } });
