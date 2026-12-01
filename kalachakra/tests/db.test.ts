@@ -32,7 +32,9 @@ test("the whole sample life survives state → .sqlite file → state", () => {
   assert.deepEqual(norm(back.activities), norm(st.activities));
   assert.deepEqual(norm(back.spans), norm(st.spans));
   assert.equal(back.spans.at(-1)!.end, null, "the open span comes back open");
-  assert.deepEqual(counts(again), { vows: st.vows.length, deeds: st.deeds.length, checkins: Object.keys(st.checkins).length, aims: st.aims.length, activities: st.activities.length, spans: st.spans.length });
+  assert.deepEqual(counts(again), { vows: st.vows.length, deeds: st.deeds.length, checkins: Object.keys(st.checkins).length, aims: st.aims.length, activities: st.activities.length, focuses: st.focuses.length, spans: st.spans.length });
+  assert.deepEqual(norm(back.focuses), norm(st.focuses));
+  assert.ok(back.spans.some((x) => x.focus) && back.activities.some((a) => a.focusId), "focus labels survive");
 });
 
 test("writing again replaces rows instead of duplicating them", () => {
@@ -43,7 +45,7 @@ test("writing again replaces rows instead of duplicating them", () => {
   writeState(db, { ...st, deeds: st.deeds.slice(0, 5) });
   assert.equal(counts(db).deeds, 5);
   writeState(db, EMPTY_STATE);
-  assert.deepEqual(counts(db), { vows: 0, deeds: 0, checkins: 0, aims: 0, activities: 0, spans: 0 });
+  assert.deepEqual(counts(db), { vows: 0, deeds: 0, checkins: 0, aims: 0, activities: 0, focuses: 0, spans: 0 });
 });
 
 test("the thread view reads like a time log in any SQLite tool", () => {
@@ -69,7 +71,26 @@ test("a version 2 file (before the thread) opens, gains the thread tables, and k
   const back = readState(file);
   assert.equal(back.deeds.length, st.deeds.length);
   assert.deepEqual(back.spans, []);
-  assert.equal(file.exec("SELECT value FROM meta WHERE key = 'schema_version'")[0].values[0][0], "3");
+  assert.equal(file.exec("SELECT value FROM meta WHERE key = 'schema_version'")[0].values[0][0], "4");
+});
+
+test("a version 3 file (before focus labels) gains the focus columns in place and keeps its thread", () => {
+  const v3 = new SQL.Database();
+  v3.exec(`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); INSERT INTO meta VALUES ('app', 'kalachakra'), ('schema_version', '3');
+    CREATE TABLE activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, kosha TEXT NOT NULL, sphere TEXT NOT NULL, quality TEXT NOT NULL, minutes INTEGER NOT NULL DEFAULT 0, rest INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE spans (id TEXT PRIMARY KEY, start_ms INTEGER NOT NULL, end_ms INTEGER, title TEXT NOT NULL, kosha TEXT NOT NULL, sphere TEXT NOT NULL, quality TEXT NOT NULL, activity_id TEXT, vow_id TEXT, intention_id TEXT, target INTEGER, rest INTEGER NOT NULL DEFAULT 0, notes TEXT, vidya INTEGER NOT NULL DEFAULT 0, shraddha INTEGER NOT NULL DEFAULT 0, upanishad INTEGER NOT NULL DEFAULT 0);
+    CREATE VIEW thread AS SELECT id, title FROM spans;
+    INSERT INTO activities VALUES ('k-code', 'Coding', 'vijnana', 'outer', 'shreyas', 60, 0, 1, 0);
+    INSERT INTO spans VALUES ('s1', 1000, NULL, 'Coding', 'vijnana', 'outer', 'shreyas', 'k-code', NULL, NULL, 60, 0, NULL, 0, 0, 0);`);
+  checkDb(v3);
+  ensureSchema(v3);
+  const st = readState(v3);
+  assert.equal(st.spans[0].title, "Coding");
+  assert.equal(st.spans[0].end, null);
+  writeState(v3, { ...st, focuses: [{ id: "f1", title: "Craft", color: "#6B8FCE", order: 0 }], activities: [{ ...st.activities[0], focusId: "f1" }] });
+  const again = readState(v3);
+  assert.equal(again.activities[0].focusId, "f1");
+  assert.equal(v3.exec("SELECT focus FROM thread")[0].values[0][0], null, "the thread view was rebuilt with the focus column");
 });
 
 test("the file is plain SQL: the daily_summary view works in any SQLite tool", () => {

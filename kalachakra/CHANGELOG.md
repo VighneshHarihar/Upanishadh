@@ -3,6 +3,40 @@
 All notable changes to Kālacakra. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-01
+
+Stop and start, focus labels, a calmer wheel, and a design pass for small phones.
+
+### Added
+
+- **Stop and Start.** Stop the thread from the banner or the switcher; start again from the header pill or the
+  banner. The time between is honestly *untracked*: not counted for you or against you (the watching bird, MuU 3.1.1).
+  Spans still never overlap, and switching still ends one span at the instant the next begins.
+- **Untracked time is visible and fillable**: hatched in the day strip, a dashed "Untracked" row in the day's thread
+  with *Fill in*, a grey part of the day dial, and an "Untracked" total in Where the time went.
+- **Focus labels (lakṣya, MuU 2.2.4).** ChronoLog's six focuses (Relaxation, Fun, Creative Expressions, Career, Friends &
+  Family, Health) return as labels you can rename, recolour, archive and add to. Each activity has at most one focus,
+  and every span keeps the focus it had when it began. The switcher can group by sheath or by focus; Where the time
+  went can be read by either.
+- Removing a span now leaves its time untracked, or gives it to the span just before ("Give its time to …").
+
+### Changed
+
+- **The wheel, redesigned**: one cycle at a time (Day · Moon · Year · Life) on a single ring; the selected segment is
+  read below the dial instead of inside it; four small cycle rings show how far through each cycle now is; the
+  projection is a switch on the Year lens. The five crowded rings, curved labels and the hub radar are gone.
+- **Today, reordered**: what you are doing now; today's practice; today's thread; the charioteer's reading (two items,
+  more on request); wholeness; the indices and the pipeline behind a disclosure; the evening check-in as a compact card
+  that opens when you need it.
+- Practice rows give the title the full width (two lines) and put *Begin* and *Ember only* on their own line, so
+  nothing collapses to "M…" on a 320-pt screen; the saṅkalpa field stacks on small phones.
+- Design system: a flat, translucent tab bar (no raised centre button, per Apple's HIG), quieter citation chips,
+  44-pt touch targets on touch screens, iOS-style segmented controls and switches, two-column stats on phones.
+- Database schema version 4: a `focuses` table, `activities.focus_id`, and `spans.focus_id` / `spans.focus`. Version 3
+  files gain the columns in place, and the `thread` view shows the focus.
+- The codex: *Sūtra* now covers stopping (MuU 3.1.1), and *Lakṣya · apramatta* covers focuses (MuU 2.2.3–2.2.4).
+- 42 tests.
+
 ## [2.0.0] - 2026-12-01
 
 The thread: continuous 24-hour time, folded into the wheel. (It carries forward the ChronoLog time tracker: its

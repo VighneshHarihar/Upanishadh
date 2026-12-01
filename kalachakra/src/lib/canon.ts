@@ -196,10 +196,10 @@ export const COMPANIONS: Flow[] = [
     teaching: "Having examined the worlds won by action, the seeker sees: the uncreated is not reached by what is made. Enjoy by letting go; do not covet.",
     mechanism: "The honest limit of this tool. It measures actions, never your worth or the Self. Scores track the process, not outcomes, so that you can act and let the fruit go." },
   // ── The thread of time (v2): the continuous day, woven into the same wheel ──
-  { id: "sutra", n: 27, iast: "Sūtra", deva: "वायुर्वै गौतम तत्सूत्रम्", title: "One unbroken thread through the day", refs: ["BU_3.7.2", "MuU_2.2.5"], where: "now",
-    teaching: "There is a thread by which this world, the next and all beings are strung together; when it is loosened, the limbs fall apart. On the one Self are woven heaven, earth, the space between and the mind.",
-    mechanism: "Your day is one thread. There is always exactly one thing you are doing now; beginning the next ends the last at the same instant, so every minute since the thread began belongs to exactly one span, with no gaps and no overlaps. One tap switches.",
-    formula: "end(spanₙ) = start(spanₙ₊₁);  at most one open span, and it is the last" },
+  { id: "sutra", n: 27, iast: "Sūtra", deva: "वायुर्वै गौतम तत्सूत्रम्", title: "One thread through the day", refs: ["BU_3.7.2", "MuU_2.2.5", "MuU_3.1.1"], where: "now",
+    teaching: "There is a thread by which this world, the next and all beings are strung together. Two birds sit on one tree: one eats the fruit, the other only watches.",
+    mechanism: "Your day is one thread, and only one thing is ever on it now: beginning the next ends the last at the same instant, so spans never overlap. You may also stop. Until you begin again the thread is left honestly untracked: time the watching bird kept, not counted for or against you.",
+    formula: "end(spanₙ) ≤ start(spanₙ₊₁)  (equal when you switch; a gap when you stop);  at most one open span, the last" },
   { id: "kala-pacati", n: 28, iast: "Kālaḥ pacati", title: "Time cooks all beings", refs: ["MaiU_6.15", "MaiU_6.14"], focus: "Time that cooks", where: "past",
     teaching: "Brahman has two forms, time and the timeless. Time, which has parts, is the year; through it creatures grow. It is time that cooks all things in the great Self.",
     mechanism: "Where the time went: hours per sheath and per activity for a day, a week, a month or a year, each activity against its measure, and your sleep. Every span of the good or the pleasant also enters your sheaths as a deed of that length, so time spent is what you become.",
@@ -210,9 +210,10 @@ export const COMPANIONS: Flow[] = [
   { id: "svapiti", n: 30, iast: "Svapiti", deva: "स्वमपीतो भवति", title: "Sleep: going back to one's own", refs: ["ChU_6.8.1", "BU_4.3.19", "MaU_5"], where: "now",
     teaching: "When a person sleeps, he has become one with being; he has gone to his own. As a tired hawk folds its wings and flies to its nest, so the self hastens to that state where it desires nothing and sees no dream.",
     mechanism: "Spans marked as rest are measured as the night's sleep (from 6 pm to 2 pm the next day). The evening check-in is filled from them, and the Past view shows your average night." },
-  { id: "apramatta", n: 31, iast: "Apramattena veddhavyam", title: "Every activity has its measure", refs: ["MuU_2.2.4", "KaU_2.3.11"], where: "past",
-    teaching: "Om is the bow, the self is the arrow, Brahman the target: it is hit by one who is not careless. Yoga comes and goes, so be vigilant.",
-    mechanism: "Every activity can carry a measure in minutes. While it runs, the wheel shows how far you are into it and when it will be complete, can alert you at the mark, and compares actual time to the measure day by day." },
+  { id: "apramatta", n: 31, iast: "Lakṣya · apramatta", title: "Each activity: one target, one measure", refs: ["MuU_2.2.4", "MuU_2.2.3", "KaU_2.3.11"], where: "past",
+    teaching: "Om is the bow, the self is the arrow, Brahman the target: it is hit by one who is not careless, becoming one with it as the arrow does. Yoga comes and goes, so be vigilant.",
+    mechanism: "An arrow flies at one target. Each activity may carry one focus (lakṣya), a label of your own such as Career or Health, and a measure in minutes. The sheath says what an hour does to you; the focus says what it was for. While it runs the wheel shows the measure, can alert you at the mark, and compares time to it.",
+    formula: "one activity → at most one focus;  focuses are yours to name, colour and archive" },
   { id: "satyam", n: 32, iast: "Satyaṃ vada", title: "Mend the record, keep it true", refs: ["TU_1.11", "ChU_7.13.1"], where: "past",
     teaching: "Speak the truth. Practise righteousness. Make no mistake about study. Memory is greater than space.",
     mechanism: "The past can be corrected without breaking the thread: move the boundary between two spans and both move together; split a span; paint in a block you forgot; remove one and its neighbour closes the gap. Every edit keeps every minute accounted for." },
@@ -285,6 +286,30 @@ export const TIME_QUALITY: Record<TimeQuality, { iast: string; en: string; desc:
   preyas: { iast: "Preyas", en: "Pleasant", desc: "pleasant now, costly later", color: "var(--preyas)", ref: "KaU_1.2.1" },
 };
 
+/**
+ * Lakṣya, a focus (MuU 2.2.4: the arrow and its one target): a label of the person's own, such as Career or Health,
+ * that says what an activity is for. Any number of focuses; at most one per activity.
+ */
+export interface Focus {
+  id: string;
+  title: string;
+  /** A hex colour, shown as a small mark next to the sheath (identity never by colour alone). */
+  color: string;
+  order: number;
+  archived?: boolean;
+}
+/** ChronoLog's six focuses, kept as the defaults. Stable ids, so devices seeding them agree. */
+export const DEFAULT_FOCUSES: Focus[] = [
+  { id: "f-relax", title: "Relaxation", color: "#7A9E9F", order: 0 },
+  { id: "f-fun", title: "Fun", color: "#C4A35A", order: 1 },
+  { id: "f-creative", title: "Creative Expressions", color: "#B07BAC", order: 2 },
+  { id: "f-career", title: "Career, Work & Money", color: "#6B8FCE", order: 3 },
+  { id: "f-people", title: "Friends & Family", color: "#D4786A", order: 4 },
+  { id: "f-health", title: "Health & Fitness", color: "#6AAB7A", order: 5 },
+];
+/** Colours offered for a new focus: desaturated, legible on both themes. */
+export const FOCUS_COLORS = ["#7A9E9F", "#C4A35A", "#B07BAC", "#6B8FCE", "#D4786A", "#6AAB7A", "#9C8FD6", "#C98A5B", "#5FA3B8", "#A3A35A", "#C77391", "#8A9099"];
+
 /** Kriyā: anything the hours of a day go to. Vows are kriyā too; these are the rest of the day. */
 export interface Activity {
   id: string;
@@ -296,11 +321,22 @@ export interface Activity {
   minutes: number;
   /** Counts as the night's sleep (ChU 6.8.1). */
   rest?: boolean;
+  /** Its one focus (lakṣya), if any. */
+  focusId?: string;
   order: number;
   archived?: boolean;
 }
+/** Which ChronoLog focus each default activity belongs to. */
+export const DEFAULT_FOCUS_OF: Record<string, string> = {
+  "k-breathe": "f-relax", "k-nap": "f-relax", "k-readfun": "f-relax", "k-chores": "f-relax",
+  "k-tv": "f-fun", "k-gaming": "f-fun", "k-social": "f-fun", "k-play": "f-fun",
+  "k-motion": "f-creative", "k-journal": "f-creative", "k-art": "f-creative", "k-ideas": "f-creative",
+  "k-code": "f-career", "k-repos": "f-career", "k-deep": "f-career", "k-meet": "f-career", "k-money": "f-career",
+  "k-call": "f-people", "k-family": "f-people", "k-friends": "f-people", "k-serve": "f-people",
+  "k-gym": "f-health", "k-run": "f-health", "k-eat": "f-health", "k-yoga": "f-health", "k-sleep": "f-health",
+};
 const act = (id: string, title: string, kosha: Kosha, quality: TimeQuality, minutes: number, order: number, rest?: boolean): Activity => ({
-  id, title, kosha, sphere: KOSHA[kosha].sphere, quality, minutes, order, ...(rest ? { rest: true } : {}),
+  id, title, kosha, sphere: KOSHA[kosha].sphere, quality, minutes, order, ...(rest ? { rest: true } : {}), ...(DEFAULT_FOCUS_OF[id] ? { focusId: DEFAULT_FOCUS_OF[id] } : {}),
 });
 /** The default activities: the whole day, sheath by sheath. Stable ids, so devices seeding them agree. */
 export const DEFAULT_ACTIVITIES: Activity[] = [

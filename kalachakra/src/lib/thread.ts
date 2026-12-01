@@ -1,9 +1,10 @@
-// The thread (sūtra, BU 3.7.2): continuous time, one span after another, with no gaps and no overlaps.
-//   end(spanₙ) = start(spanₙ₊₁), and at most one span is open (the last one: what is being done now).
-// Every operation here is pure: it takes the spans and returns new spans, and throws ThreadError rather than
-// ever returning a thread with a gap or an overlap. Retroactive edits (move a boundary, split, paint in a missed
-// block, remove) keep every minute accounted for (TU 1.11: speak the truth, also about yesterday).
-import { KOSHA, type Activity, type Kosha } from "./canon.ts";
+// The thread (sūtra, BU 3.7.2): time, one span after another. Spans never overlap and at most one is open (the last:
+// what is being done now). Switching ends the last span at the very instant the next begins (end = next start). You
+// may also stop: then the time until you begin again is untracked, a gap the watching bird kept (MuU 3.1.1).
+// Every operation here is pure: it takes the spans and returns new spans, and throws ThreadError rather than ever
+// returning an overlap. Retroactive edits (move a boundary, split, paint in a missed block, remove) keep the record
+// true (TU 1.11: speak the truth, also about yesterday).
+import { KOSHA, type Activity, type Focus, type Kosha } from "./canon.ts";
 import type { Intention, Span, Vow } from "./engine.ts";
 
 export class ThreadError extends Error {
@@ -14,17 +15,21 @@ export class ThreadError extends Error {
 }
 
 /** What a span records about the thing being done (a snapshot: later renames never rewrite it). */
-export type Snap = Pick<Span, "title" | "kosha" | "sphere" | "quality"> & Partial<Pick<Span, "activityId" | "vowId" | "intentionId" | "target" | "rest">>;
+export type Snap = Pick<Span, "title" | "kosha" | "sphere" | "quality"> & Partial<Pick<Span, "activityId" | "vowId" | "intentionId" | "target" | "rest" | "focusId" | "focus">>;
 
-export const snapOfActivity = (a: Activity): Snap => ({
-  title: a.title, kosha: a.kosha, sphere: a.sphere, quality: a.quality, activityId: a.id, ...(a.minutes ? { target: a.minutes } : {}), ...(a.rest ? { rest: true } : {}),
-});
+export const snapOfActivity = (a: Activity, focuses: Focus[] = []): Snap => {
+  const f = a.focusId ? focuses.find((x) => x.id === a.focusId) : undefined;
+  return {
+    title: a.title, kosha: a.kosha, sphere: a.sphere, quality: a.quality, activityId: a.id, ...(a.minutes ? { target: a.minutes } : {}), ...(a.rest ? { rest: true } : {}),
+    ...(f ? { focusId: f.id, focus: f.title } : {}),
+  };
+};
 export const snapOfVow = (v: Vow): Snap => ({ title: v.title, kosha: v.kosha, sphere: v.sphere, quality: "shreyas", vowId: v.id, ...(v.minutes ? { target: v.minutes } : {}) });
 export const snapOfIntention = (i: Intention): Snap => ({ title: i.title, kosha: i.kosha, sphere: i.sphere, quality: "shreyas", intentionId: i.id });
 /** Before anything is named: awake, unaccounted (ChronoLog's "Unspecified"). */
 export const unnamed = (kosha: Kosha = "prana"): Snap => ({ title: "Awake, unnamed", kosha, sphere: KOSHA[kosha].sphere, quality: "sustain" });
 
-const SNAP_KEYS = ["title", "kosha", "sphere", "quality", "activityId", "vowId", "intentionId", "target", "rest"] as const;
+const SNAP_KEYS = ["title", "kosha", "sphere", "quality", "activityId", "vowId", "intentionId", "target", "rest", "focusId", "focus"] as const;
 /** Replace a span's snapshot, keeping its times, notes and multipliers. */
 function withSnap(sp: Span, snap: Snap): Span {
   const out: Partial<Span> = { ...sp };
@@ -41,34 +46,38 @@ const at = (spans: Span[], id: string) => {
   if (i < 0) throw new ThreadError("That span is no longer on the thread.");
   return i;
 };
+/** Two spans share a boundary (one was switched to the other). */
+export const touching = (a: Span | undefined, b: Span | undefined) => Boolean(a && b && a.end !== null && a.end === b.start);
 
-/** Throws unless the spans form one continuous thread. */
-export function assertContinuity(spans: Span[]) {
+/** Throws unless the spans form a valid thread: ordered, no overlaps, every closed span has length, only the last open. */
+export function assertThread(spans: Span[]) {
   for (let i = 0; i < spans.length; i++) {
     const s = spans[i];
     if (s.end !== null && !(s.end > s.start)) throw new ThreadError(`“${s.title}” would have no length.`);
     if (i < spans.length - 1) {
       if (s.end === null) throw new ThreadError("Only the last span can still be open.");
-      if (s.end !== spans[i + 1].start) throw new ThreadError(s.end < spans[i + 1].start ? "That would leave a gap in the thread." : "That would make two spans overlap.");
+      if (s.end > spans[i + 1].start) throw new ThreadError("That would make two spans overlap.");
     }
   }
 }
+/** Kept for v2 callers: the thread's invariant is now “no overlaps”, gaps are honest untracked time. */
+export const assertContinuity = assertThread;
 const done = (spans: Span[]) => {
   const out = sorted(spans);
-  assertContinuity(out);
+  assertThread(out);
   return out;
 };
 
 /**
  * Begin `snap` at `start` and keep it open: the core ritual, one tap. Whatever was being done ends at that instant.
  * If `start` is earlier than the current span began (“it actually began 30 minutes ago”), the thread from `start`
- * onwards is repainted, never leaving a gap. Switching to what is already being done changes nothing.
+ * onwards is repainted. If the thread was stopped, it simply begins again (the time between stays untracked).
+ * Switching to what is already being done changes nothing.
  */
 export function switchTo(spans: Span[], snap: Snap, start: number, id: string, now: number): Span[] {
   if (start > now) throw new ThreadError("The thread cannot begin in the future.");
   const last = spans[spans.length - 1];
   if (last && last.end === null && sameThing(last, snap) && start >= last.start) return spans;
-  if (last && last.end !== null && start > last.end) start = last.end; // a closed thread resumes where it stopped
   const keep: Span[] = [];
   for (const s of spans) {
     if (s.start >= start) continue;
@@ -77,15 +86,21 @@ export function switchTo(spans: Span[], snap: Snap, start: number, id: string, n
   return done([...keep, { id, start, end: null, ...snap }]);
 }
 
+/** Stop: what is being done ends now, and nothing begins. The time until the next start stays untracked. */
+export function stop(spans: Span[], when: number): Span[] {
+  const last = spans[spans.length - 1];
+  if (!last || last.end !== null) throw new ThreadError("Nothing is running.");
+  if (when <= last.start) return done(spans.slice(0, -1)); // stopped the instant it began: it never was
+  return done([...spans.slice(0, -1), { ...last, end: when }]);
+}
+
 /**
- * Paint a closed block [from, to) onto the thread (“I forgot: from 2 to 3:15 I was in a meeting”). Spans it covers are
- * trimmed, split or removed; the thread stays continuous. The block must touch the thread (no gap before it).
+ * Paint a closed block [from, to) onto the thread (“I forgot: from 2 to 3:15 I was in a meeting”): into untracked
+ * time, or over spans, which are trimmed, split or removed around it. Nothing else moves.
  */
 export function paint(spans: Span[], snap: Snap, from: number, to: number, idGen: () => string, now: number): Span[] {
   if (!(to > from)) throw new ThreadError("The block needs an end after its start.");
   if (to > now) throw new ThreadError("A block that is not over yet: begin it on the thread instead.");
-  if (!spans.length) throw new ThreadError("Begin the thread first; then earlier blocks can be painted in.");
-  if (to < spans[0].start) throw new ThreadError("That block ends before the thread begins and would leave a gap.");
   const out: Span[] = [];
   for (const s of spans) {
     const end = s.end ?? Infinity;
@@ -98,12 +113,12 @@ export function paint(spans: Span[], snap: Snap, from: number, to: number, idGen
   return done(out);
 }
 
-/** Move the shared boundary between a span and the next one: both move together (ChronoLog's boundary editor). */
+/** Move the shared boundary between a span and the next one it touches: both move together (ChronoLog's editor). */
 export function moveBoundary(spans: Span[], leftId: string, to: number, now: number): Span[] {
   const i = at(spans, leftId);
   const left = spans[i];
   const right = spans[i + 1];
-  if (!right || left.end === null) throw new ThreadError("This span has no next span to share a boundary with.");
+  if (!touching(left, right)) throw new ThreadError("These spans do not share a boundary.");
   if (!(to > left.start)) throw new ThreadError(`The boundary must stay after “${left.title}” begins.`);
   if (!(to < (right.end ?? now))) throw new ThreadError(right.end === null ? "The boundary must stay before now." : `The boundary must stay before “${right.title}” ends.`);
   const out = [...spans];
@@ -111,27 +126,33 @@ export function moveBoundary(spans: Span[], leftId: string, to: number, now: num
   out[i + 1] = { ...right, start: to };
   return done(out);
 }
-/** Move a span's start: the previous span's end moves with it; the very first span can simply begin earlier or later. */
+/**
+ * Move a span's start. When it touches the previous span, their shared boundary moves (both change); after a gap it
+ * moves alone, within the untracked time before it.
+ */
 export function moveStart(spans: Span[], id: string, to: number, now: number): Span[] {
   const i = at(spans, id);
-  if (i > 0) return moveBoundary(spans, spans[i - 1].id, to, now);
-  const s = spans[0];
+  const s = spans[i];
+  const prev = spans[i - 1];
+  if (touching(prev, s)) return moveBoundary(spans, prev.id, to, now);
+  if (prev && to < prev.end!) throw new ThreadError(`It cannot begin before “${prev.title}” ends.`);
   if (!(to < (s.end ?? now))) throw new ThreadError("A span must begin before it ends.");
   const out = [...spans];
-  out[0] = { ...s, start: to };
+  out[i] = { ...s, start: to };
   return done(out);
 }
-/** Move a span's end: the next span's start moves with it. The open span ends only by switching. */
+/** Move a span's end: a touching next span moves with it; before a gap it moves alone. The open span ends by stopping or switching. */
 export function moveEnd(spans: Span[], id: string, to: number, now: number): Span[] {
   const i = at(spans, id);
-  if (spans[i].end === null) throw new ThreadError("This is what you are doing now: switch to end it.");
-  if (i === spans.length - 1) {
-    if (!(to > spans[i].start)) throw new ThreadError("A span must end after it begins.");
-    const out = [...spans];
-    out[i] = { ...spans[i], end: to };
-    return done(out);
-  }
-  return moveBoundary(spans, id, to, now);
+  const s = spans[i];
+  if (s.end === null) throw new ThreadError("This is what you are doing now: stop or switch to end it.");
+  const next = spans[i + 1];
+  if (touching(s, next)) return moveBoundary(spans, id, to, now);
+  if (!(to > s.start)) throw new ThreadError("A span must end after it begins.");
+  if (to > (next ? next.start : now)) throw new ThreadError(next ? `It cannot end after “${next.title}” begins.` : "It cannot end in the future.");
+  const out = [...spans];
+  out[i] = { ...s, end: to };
+  return done(out);
 }
 
 /** Split a span at an instant; the second part keeps the snapshot or takes `snap`. An open span stays open in its second part. */
@@ -164,45 +185,66 @@ export function annotate(spans: Span[], id: string, patch: Partial<Pick<Span, "n
 }
 
 /**
- * Remove a span without leaving a hole: the previous span grows over its time (and, if it was the open one, the
- * previous one is now what is being done). Removing the very first span lets the thread begin where the next one does.
+ * Remove a span. By default its time becomes untracked. With `merge`, the previous span it touches grows over that
+ * time instead (and if the removed one was open, the previous one is now what is being done).
  */
-export function remove(spans: Span[], id: string): Span[] {
+export function remove(spans: Span[], id: string, merge = false): Span[] {
   const i = at(spans, id);
   const s = spans[i];
   const out = [...spans];
-  if (i > 0) out[i - 1] = { ...out[i - 1], end: s.end };
+  if (merge) {
+    if (!touching(spans[i - 1], s)) throw new ThreadError("There is no span just before it to take its time.");
+    out[i - 1] = { ...out[i - 1], end: s.end };
+  }
   out.splice(i, 1);
   return done(out);
 }
 
 /**
- * Make any set of spans continuous again, deterministically (used after merging two devices' edits): order by start,
- * let each span end where the next begins, drop spans left with no length, and keep only the last one open.
+ * Make any set of spans a valid thread again, deterministically (used after merging two devices' edits): order by
+ * start, end any span that runs into the next where the next begins, close every open span that is not the last,
+ * and drop spans left with no length. Gaps (stopped time) are kept as they are.
  */
 export function repair(spans: Span[]): Span[] {
   const s = sorted(spans);
   const out: Span[] = [];
   for (let i = 0; i < s.length; i++) {
     const next = s[i + 1];
-    const end = next ? next.start : s[i].end;
+    const own = s[i].end;
+    const end = next && (own === null || own > next.start) ? next.start : own;
     if (end !== null && end <= s[i].start) continue;
-    out.push(end === s[i].end ? s[i] : { ...s[i], end });
+    out.push(end === own ? s[i] : { ...s[i], end });
   }
-  // dropping a zero-length span can leave its predecessor ending early: close those gaps too
-  for (let i = 0; i < out.length - 1; i++) if (out[i].end !== out[i + 1].start) out[i] = { ...out[i], end: out[i + 1].start };
   return out;
 }
 
-/** True when the spans already form a continuous thread. */
-export const isContinuous = (spans: Span[]) => {
+/** True when the spans already form a valid thread. */
+export const isValid = (spans: Span[]) => {
   try {
-    assertContinuity(spans);
+    assertThread(spans);
     return true;
   } catch {
     return false;
   }
 };
+export const isContinuous = isValid;
+
+/** Untracked stretches between spans, inside [lo, hi): when the thread was stopped. */
+export function gaps(spans: Span[], lo: number, hi: number): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  for (let i = 0; i < spans.length - 1; i++) {
+    const a = spans[i].end!;
+    const b = spans[i + 1].start;
+    const from = Math.max(a, lo), to = Math.min(b, hi);
+    if (b > a && to > from) out.push({ from, to });
+  }
+  const last = spans[spans.length - 1];
+  if (last && last.end !== null) {
+    const from = Math.max(last.end, lo), to = hi;
+    if (to > from) out.push({ from, to });
+  }
+  return out;
+}
 
 // ── export: the thread as CSV (one row per span), for spreadsheets ───────────────────────────────────────────────
 const csvCell = (v: string | number | null | undefined) => {
@@ -215,11 +257,11 @@ const local = (ms: number) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 export function threadCsv(spans: Span[], now: number): string {
-  const head = ["id", "start_local", "end_local", "start_utc", "end_utc", "minutes", "title", "sheath", "quality", "rest", "vow_id", "activity_id", "intention_id", "target_minutes", "notes", "active"];
+  const head = ["id", "start_local", "end_local", "start_utc", "end_utc", "minutes", "title", "sheath", "quality", "focus", "rest", "vow_id", "activity_id", "intention_id", "target_minutes", "notes", "active"];
   const rows = spans.map((s) => {
     const end = s.end ?? now;
     return [s.id, local(s.start), s.end === null ? "" : local(s.end), new Date(s.start).toISOString(), s.end === null ? "" : new Date(s.end).toISOString(),
-      Math.max(0, Math.round((end - s.start) / 600) / 100), s.title, KOSHA[s.kosha].en, s.quality, s.rest ? 1 : 0, s.vowId, s.activityId, s.intentionId, s.target, s.notes, s.end === null ? 1 : 0];
+      Math.max(0, Math.round((end - s.start) / 600) / 100), s.title, KOSHA[s.kosha].en, s.quality, s.focus, s.rest ? 1 : 0, s.vowId, s.activityId, s.intentionId, s.target, s.notes, s.end === null ? 1 : 0];
   });
   return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }

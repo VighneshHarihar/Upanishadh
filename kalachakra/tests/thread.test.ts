@@ -2,8 +2,8 @@
 // end(N) == start(N+1) with at most one open span, and every span of the good or the pleasant is a deed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertContinuity, isContinuous, moveBoundary, moveEnd, moveStart, paint, relabel, remove, repair, split, switchTo, threadCsv, ThreadError, snapOfActivity, snapOfVow, type Snap } from "../src/lib/thread.ts";
-import { DEFAULT_ACTIVITIES, ALL_REFS, COMPANIONS, TIME_QUALITY } from "../src/lib/canon.ts";
+import { assertContinuity, gaps, isContinuous, moveBoundary, moveEnd, moveStart, paint, relabel, remove, repair, split, stop, switchTo, threadCsv, ThreadError, snapOfActivity, snapOfVow, type Snap } from "../src/lib/thread.ts";
+import { DEFAULT_ACTIVITIES, DEFAULT_FOCUSES, ALL_REFS, COMPANIONS, TIME_QUALITY } from "../src/lib/canon.ts";
 import { EMPTY_STATE, addDays, dayPieces, dayStartMs, deedsOf, indices, ledger, sleepMinutes, spanDeeds, threadSummary, trace, vowStats, type Span, type Vow, type WheelState } from "../src/lib/engine.ts";
 import { merge, stampChanges } from "../src/lib/sync-merge.ts";
 import { sampleState } from "../src/lib/sample.ts";
@@ -12,7 +12,7 @@ const T = "2026-11-29";
 const H = 3600000;
 const M = 60000;
 const day0 = dayStartMs(T);
-const act = (id: string): Snap => snapOfActivity(DEFAULT_ACTIVITIES.find((a) => a.id === id)!);
+const act = (id: string): Snap => snapOfActivity(DEFAULT_ACTIVITIES.find((a) => a.id === id)!, DEFAULT_FOCUSES);
 let n = 0;
 const id = () => `x${++n}`;
 
@@ -76,16 +76,51 @@ test("split and paint keep every minute accounted for (TU 1.11)", () => {
   assertContinuity(inside);
   assert.deepEqual(inside.slice(-3).map((x) => [x.title, x.end === null]), [["Deep Focused Work", false], ["Social Media / Browsing", false], ["Deep Focused Work", true]]);
   assert.throws(() => paint(morning(now), act("k-call"), day0 + 8 * H, now + H, id, now), /not over/);
-  assert.throws(() => paint(morning(now), act("k-call"), day0 - 5 * H, day0 - 3 * H, id, now), /gap/);
+  // painting before the thread began is fine now: the time between stays untracked
+  const before = paint(morning(now), act("k-call"), day0 - 5 * H, day0 - 3 * H, id, now);
+  assertContinuity(before);
+  assert.deepEqual(gaps(before, day0 - 6 * H, now), [{ from: day0 - 3 * H, to: day0 - 1 * H }]);
 });
 
-test("removing a span lets its neighbour close the gap; relabel keeps the times", () => {
+test("stop and start: the time between is honestly untracked, never counted (MuU 3.1.1)", () => {
+  const now = day0 + 12 * H;
+  let s = stop(morning(now), day0 + 9 * H);
+  assert.equal(s.at(-1)!.end, day0 + 9 * H);
+  assert.throws(() => stop(s, day0 + 10 * H), /Nothing is running/);
+  s = switchTo(s, act("k-code"), day0 + 10 * H, "code", now);
+  assertContinuity(s);
+  assert.deepEqual(gaps(s, day0, now), [{ from: day0 + 9 * H, to: day0 + 10 * H }]);
+  const L = ledger({ spans: s, activities: DEFAULT_ACTIVITIES }, day0, day0 + 24 * H, now);
+  assert.equal(Math.round(L.untracked), 60);
+  assert.equal(Math.round(L.total), 11 * 60, "12 hours since midnight, one of them untracked");
+  // moving a start inside a gap moves only that span; touching spans still move together
+  const ms = moveStart(s, "code", day0 + 9.5 * H, now);
+  assert.equal(ms.find((x) => x.id === "deep")!.end, day0 + 9 * H);
+  assert.throws(() => moveStart(s, "code", day0 + 8 * H, now), /cannot begin before/);
+  // a stop the instant something began means it never was
+  assert.deepEqual(stop(switchTo(s, act("k-run"), now, "r", now), now).map((x) => x.id), s.map((x) => x.id));
+});
+
+test("focus labels (lakṣya): one per activity, snapshotted onto the span, totalled in the ledger", () => {
+  const now = day0 + 9 * H;
+  const s = morning(now);
+  assert.equal(s.at(-1)!.focus, "Career, Work & Money");
+  for (const a of DEFAULT_ACTIVITIES) assert.ok(!a.focusId || DEFAULT_FOCUSES.some((f) => f.id === a.focusId), a.id);
+  const L = ledger({ spans: s, activities: DEFAULT_ACTIVITIES }, day0, day0 + 24 * H, now);
+  assert.equal(Math.round(L.focus.get("f-career")!), 90);
+  assert.equal(Math.round(L.focus.get("f-health")!), 7.5 * 60, "sleep and breakfast are Health");
+});
+
+test("removing a span leaves its time untracked, or gives it to the span before; relabel keeps the times", () => {
   const now = day0 + 9 * H;
   const r = remove(morning(now), "eat");
   assertContinuity(r);
-  assert.equal(r[0].end, day0 + 7.5 * H);
-  const last = remove(morning(now), "deep");
+  assert.deepEqual(gaps(r, day0, now), [{ from: day0 + 7 * H, to: day0 + 7.5 * H }]);
+  const merged = remove(morning(now), "eat", true);
+  assert.equal(merged[0].end, day0 + 7.5 * H);
+  const last = remove(morning(now), "deep", true);
   assert.equal(last.at(-1)!.end, null, "the previous span is now what is being done");
+  assert.equal(remove(morning(now), "deep").at(-1)!.end, day0 + 7.5 * H, "or the thread is simply stopped");
   const rl = relabel(morning(now), "eat", act("k-run"));
   assert.equal(rl[1].title, "Running / Walking");
   assert.equal(rl[1].start, day0 + 7 * H);

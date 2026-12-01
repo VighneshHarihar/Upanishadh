@@ -2,15 +2,16 @@
 // opens in any SQLite tool (DB Browser for SQLite, the sqlite3 shell, Datasette, Python…) and imports back intact.
 // Pure functions over a sql.js Database; the browser side (WASM loading, IndexedDB) lives in ./persist.ts.
 import type { Database, SqlValue } from "sql.js";
-import { KOSHAS, type Activity, type Boon, type Kosha, type TimeQuality } from "./canon.ts";
+import { KOSHAS, type Activity, type Boon, type Focus, type Kosha, type TimeQuality } from "./canon.ts";
 import { EMPTY_STATE, type Aim, type CheckIn, type Deed, type Intention, type Review, type Span, type Vow, type WheelState } from "./engine.ts";
 
 export const APP_ID = "kalachakra";
 /**
  * 2 added sync_stamps (change times and deletions, for merging across devices).
- * 3 added the thread: activities and spans (continuous time, v2). Version 1 and 2 files still open.
+ * 3 added the thread: activities and spans (continuous time, v2).
+ * 4 added focuses (lakṣya labels), an activity's focus, and a span's focus snapshot. Version 1 to 3 files still open.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -102,6 +103,14 @@ CREATE TABLE IF NOT EXISTS activities (
   minutes INTEGER NOT NULL DEFAULT 0,  -- its measure (0 = none)
   rest INTEGER NOT NULL DEFAULT 0,     -- counts as sleep
   sort INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  focus_id TEXT                 -- its one focus (lakṣya), if any
+);
+CREATE TABLE IF NOT EXISTS focuses (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  color TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
   archived INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS spans (
@@ -116,17 +125,18 @@ CREATE TABLE IF NOT EXISTS spans (
   target INTEGER,
   rest INTEGER NOT NULL DEFAULT 0,
   notes TEXT,
-  vidya INTEGER NOT NULL DEFAULT 0, shraddha INTEGER NOT NULL DEFAULT 0, upanishad INTEGER NOT NULL DEFAULT 0
+  vidya INTEGER NOT NULL DEFAULT 0, shraddha INTEGER NOT NULL DEFAULT 0, upanishad INTEGER NOT NULL DEFAULT 0,
+  focus_id TEXT, focus TEXT     -- its focus when it began (id, and name as it was then)
 );
 CREATE INDEX IF NOT EXISTS spans_start ON spans(start_ms);
 -- Convenience views for anyone exploring the file with SQL.
--- The thread with readable UTC times; the open span runs to the moment you query it.
+-- The thread with readable UTC times; the open span runs to the moment you query it. Gaps are stopped (untracked) time.
 CREATE VIEW IF NOT EXISTS thread AS
   SELECT id,
          strftime('%Y-%m-%dT%H:%M:%SZ', start_ms / 1000, 'unixepoch') AS start_utc,
          CASE WHEN end_ms IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%SZ', end_ms / 1000, 'unixepoch') END AS end_utc,
          ROUND((COALESCE(end_ms, CAST(strftime('%s', 'now') AS INTEGER) * 1000) - start_ms) / 60000.0, 1) AS minutes,
-         title, kosha, quality, rest, vow_id, activity_id, notes
+         title, kosha, quality, focus, rest, vow_id, activity_id, notes
   FROM spans ORDER BY start_ms;
 CREATE VIEW IF NOT EXISTS daily_summary AS
   SELECT day,
@@ -145,6 +155,16 @@ const quality = (x: SqlValue | undefined): TimeQuality => (x === "preyas" || x =
 
 /** Open (or create) the schema in a database, and stamp it as ours. */
 export function ensureSchema(db: Database) {
+  // a version 3 file has these tables without the focus columns: add them first (CREATE … IF NOT EXISTS skips them)
+  const cols = (t: string) => new Set((db.exec(`PRAGMA table_info(${t})`)[0]?.values ?? []).map((r) => String(r[1])));
+  const add = (t: string, defs: [string, string][]) => {
+    const have = cols(t);
+    if (!have.size) return;
+    for (const [c, ty] of defs) if (!have.has(c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${ty}`);
+  };
+  add("activities", [["focus_id", "TEXT"]]);
+  add("spans", [["focus_id", "TEXT"], ["focus", "TEXT"]]);
+  if (cols("spans").size) db.exec("DROP VIEW IF EXISTS thread");
   db.exec(SCHEMA);
   db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('app', ?), ('schema_version', ?)", [APP_ID, String(SCHEMA_VERSION)]);
   // an older file being opened: its tables were just completed above, so it is now the current version
@@ -173,7 +193,7 @@ export function checkDb(db: Database) {
 export function writeState(db: Database, st: WheelState) {
   db.exec("BEGIN");
   try {
-    for (const t of ["vows", "deeds", "intentions", "checkins", "aims", "reviews", "activities", "spans", "sync_stamps"]) db.exec(`DELETE FROM ${t}`);
+    for (const t of ["vows", "deeds", "intentions", "checkins", "aims", "reviews", "activities", "focuses", "spans", "sync_stamps"]) db.exec(`DELETE FROM ${t}`);
     db.run("UPDATE profile SET birth_year = ?, lifespan = ?, onboarded = ? WHERE id = 1", [st.profile.birthYear ?? null, st.profile.lifespan, b(st.profile.onboarded)]);
     const insert = (sql: string, rows: SqlValue[][]) => {
       if (!rows.length) return;
@@ -190,8 +210,10 @@ export function writeState(db: Database, st: WheelState) {
     insert("INSERT INTO checkins VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", Object.values(st.checkins).map((c) => [c.day, c.sattva, c.rajas, c.tamas, c.horses, c.reins, c.driver, c.sleep, c.ahara, b(c.damyata), b(c.datta), b(c.dayadhvam), c.witness ?? ""]));
     insert("INSERT INTO aims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", st.aims.map((a) => [a.id, a.title, a.boon, a.kosha, a.why ?? "", a.by, a.metric?.unit ?? null, a.metric?.current ?? null, a.metric?.target ?? null, a.metric?.growth ?? null, a.created, b(a.done)]));
     insert("INSERT INTO reviews VALUES (?,?,?,?,?)", st.reviews.flatMap((r) => Object.entries(r.notes).map(([k, v]) => [r.week, k, v?.learned ?? "", v?.adjust ?? "", r.at])));
-    insert("INSERT INTO activities VALUES (?,?,?,?,?,?,?,?,?)", (st.activities ?? []).map((a) => [a.id, a.title, a.kosha, a.sphere, a.quality, a.minutes, b(a.rest), a.order, b(a.archived)]));
-    insert("INSERT INTO spans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (st.spans ?? []).map((x) => [x.id, x.start, x.end, x.title, x.kosha, x.sphere, x.quality, x.activityId ?? null, x.vowId ?? null, x.intentionId ?? null, x.target ?? null, b(x.rest), x.notes ?? null, b(x.vidya), b(x.shraddha), b(x.upanishad)]));
+    insert("INSERT INTO activities (id, title, kosha, sphere, quality, minutes, rest, sort, archived, focus_id) VALUES (?,?,?,?,?,?,?,?,?,?)", (st.activities ?? []).map((a) => [a.id, a.title, a.kosha, a.sphere, a.quality, a.minutes, b(a.rest), a.order, b(a.archived), a.focusId ?? null]));
+    insert("INSERT INTO focuses (id, title, color, sort, archived) VALUES (?,?,?,?,?)", (st.focuses ?? []).map((f) => [f.id, f.title, f.color, f.order, b(f.archived)]));
+    insert("INSERT INTO spans (id, start_ms, end_ms, title, kosha, sphere, quality, activity_id, vow_id, intention_id, target, rest, notes, vidya, shraddha, upanishad, focus_id, focus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      (st.spans ?? []).map((x) => [x.id, x.start, x.end, x.title, x.kosha, x.sphere, x.quality, x.activityId ?? null, x.vowId ?? null, x.intentionId ?? null, x.target ?? null, b(x.rest), x.notes ?? null, b(x.vidya), b(x.shraddha), b(x.upanishad), x.focusId ?? null, x.focus ?? null]));
     insert("INSERT INTO sync_stamps VALUES (?,?,?)", Object.entries(st.stamps ?? {}).map(([k, v]) => [k, v.at, v.del ? 1 : 0]));
     db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('saved_at', ?)", [new Date().toISOString()]);
     db.exec("COMMIT");
@@ -248,12 +270,16 @@ export function readState(db: Database): WheelState {
   }
   const activities: Activity[] = rows(db, "SELECT * FROM activities ORDER BY sort, rowid").map((r) => ({
     id: String(r.id), title: String(r.title), kosha: kosha(r.kosha), sphere: r.sphere === "inner" ? "inner" : "outer", quality: quality(r.quality), minutes: Number(r.minutes) || 0,
-    ...(r.rest ? { rest: true } : {}), order: Number(r.sort) || 0, ...(r.archived ? { archived: true } : {}),
+    ...(r.rest ? { rest: true } : {}), ...(r.focus_id !== null && r.focus_id !== undefined ? { focusId: String(r.focus_id) } : {}), order: Number(r.sort) || 0, ...(r.archived ? { archived: true } : {}),
+  }));
+  const focuses: Focus[] = rows(db, "SELECT * FROM focuses ORDER BY sort, rowid").map((r) => ({
+    id: String(r.id), title: String(r.title), color: String(r.color), order: Number(r.sort) || 0, ...(r.archived ? { archived: true } : {}),
   }));
   const spans: Span[] = rows(db, "SELECT * FROM spans ORDER BY start_ms, id").map((r) => ({
     id: String(r.id), start: Number(r.start_ms), end: r.end_ms === null ? null : Number(r.end_ms), title: String(r.title), kosha: kosha(r.kosha), sphere: r.sphere === "inner" ? "inner" : "outer",
     quality: quality(r.quality), ...(r.activity_id !== null ? { activityId: String(r.activity_id) } : {}), ...(r.vow_id !== null ? { vowId: String(r.vow_id) } : {}),
     ...(r.intention_id !== null ? { intentionId: String(r.intention_id) } : {}), ...(r.target !== null ? { target: Number(r.target) } : {}), ...(r.rest ? { rest: true } : {}),
+    ...(r.focus_id !== null && r.focus_id !== undefined ? { focusId: String(r.focus_id) } : {}), ...(r.focus !== null && r.focus !== undefined ? { focus: String(r.focus) } : {}),
     ...(r.notes !== null ? { notes: String(r.notes) } : {}), ...(r.vidya ? { vidya: true } : {}), ...(r.shraddha ? { shraddha: true } : {}), ...(r.upanishad ? { upanishad: true } : {}),
   }));
   const stamps: Record<string, { at: number; del?: 1 }> = {};
@@ -262,12 +288,12 @@ export function readState(db: Database): WheelState {
     ...EMPTY_STATE,
     ...(Object.keys(stamps).length ? { stamps } : {}),
     profile: { ...(p?.birth_year ? { birthYear: Number(p.birth_year) } : {}), lifespan: Number(p?.lifespan) === 100 ? 100 : 116, onboarded: Boolean(p?.onboarded) },
-    vows, deeds, intentions, checkins, aims, reviews: [...byWeek.values()], activities, spans,
+    vows, deeds, intentions, checkins, aims, reviews: [...byWeek.values()], activities, focuses, spans,
   };
 }
 
 /** Counts for the Settings screen. */
 export function counts(db: Database) {
   const one = (t: string) => Number(db.exec(`SELECT COUNT(*) FROM ${t}`)[0]?.values[0][0] ?? 0);
-  return { vows: one("vows"), deeds: one("deeds"), checkins: one("checkins"), aims: one("aims"), activities: one("activities"), spans: one("spans") };
+  return { vows: one("vows"), deeds: one("deeds"), checkins: one("checkins"), aims: one("aims"), activities: one("activities"), focuses: one("focuses"), spans: one("spans") };
 }

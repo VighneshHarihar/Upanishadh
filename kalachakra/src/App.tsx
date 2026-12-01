@@ -96,7 +96,7 @@ export function App() {
         <div className="app-rail-brand"><WheelMark size={30} /></div>
         {NAV.map((n) => (
           <button key={n.id} className={`app-nav-item ${n.id === "wheel" ? "is-wheel" : ""}`} aria-current={tab === n.id ? "page" : undefined} onClick={() => ui.go(n.id)}>
-            <span className="ico"><n.icon size={n.id === "wheel" ? 30 : 21} /></span>
+            <span className="ico"><n.icon size={n.id === "wheel" ? 24 : 21} /></span>
             <span className="lbl">{n.label}</span>
           </button>
         ))}

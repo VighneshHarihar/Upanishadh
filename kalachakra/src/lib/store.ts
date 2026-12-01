@@ -2,17 +2,29 @@
 // for the UI; every change is saved to the database shortly after.
 import { useSyncExternalStore } from "react";
 import { EMPTY_STATE, dayKey, type Aim, type CheckIn, type Deed, type Intention, type Review, type Span, type Vow, type WheelState, type Profile } from "./engine";
-import { DEFAULT_ACTIVITIES, type Activity } from "./canon";
+import { DEFAULT_ACTIVITIES, DEFAULT_FOCUSES, DEFAULT_FOCUS_OF, type Activity, type Focus } from "./canon";
 import { sampleState } from "./sample";
 import { exportFile, importFile, openStore, persist } from "./persist";
 import { stampChanges } from "./sync-merge";
-import { ThreadError, annotate, moveEnd, moveStart, paint, relabel, remove, split, switchTo, type Snap } from "./thread";
+import { ThreadError, annotate, moveEnd, moveStart, paint, relabel, remove, split, stop, switchTo, type Snap } from "./thread";
 
 let state: WheelState = EMPTY_STATE;
 const listeners = new Set<() => void>();
 
-/** A wheel with no activities yet gets the default day, sheath by sheath (stable ids, so devices agree). */
-const seeded = (s: WheelState): WheelState => (s.activities?.length ? s : { ...s, activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })) });
+/**
+ * A wheel with no activities yet gets the default day, sheath by sheath; one with no focuses gets ChronoLog's six,
+ * and default activities from before focuses existed get theirs (stable ids, so devices seeding them agree).
+ */
+const seeded = (s: WheelState): WheelState => {
+  let out = s.activities?.length ? s : { ...s, activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })) };
+  if (!out.focuses?.length)
+    out = {
+      ...out,
+      focuses: DEFAULT_FOCUSES.map((f) => ({ ...f })),
+      activities: out.activities.map((a) => (!a.focusId && DEFAULT_FOCUS_OF[a.id] ? { ...a, focusId: DEFAULT_FOCUS_OF[a.id] } : a)),
+    };
+  return out;
+};
 
 /** Load the database before the first render. */
 export async function initStore() {
@@ -132,19 +144,38 @@ export const wheel = {
     mut((s) => ({ ...s, activities: [...s.activities, act] }));
     return act;
   },
-  updateActivity: (id: string, patch: Partial<Activity>) => mut((s) => ({ ...s, activities: s.activities.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
+  updateActivity: (id: string, patch: Partial<Activity>) => mut((s) => ({
+    ...s,
+    activities: s.activities.map((a) => {
+      if (a.id !== id) return a;
+      const next = { ...a, ...patch };
+      if (!next.focusId) delete next.focusId;
+      if (!next.rest) delete next.rest;
+      return next;
+    }),
+  })),
+
+  // ── lakṣya: focus labels ──
+  addFocus: (f: Pick<Focus, "title" | "color">) => {
+    const focus: Focus = { ...f, id: uid("f"), order: Math.max(0, ...load().focuses.map((x) => x.order)) + 1 };
+    mut((s) => ({ ...s, focuses: [...s.focuses, focus] }));
+    return focus;
+  },
+  updateFocus: (id: string, patch: Partial<Focus>) => mut((s) => ({ ...s, focuses: s.focuses.map((f) => (f.id === id ? { ...f, ...patch } : f)) })),
 
   // ── the thread (BU 3.7.2): every change keeps it continuous, or is refused with a reason ──
   thread: {
     /** Begin something now (or `minutesAgo`): whatever was being done ends at that instant. */
     begin: (snap: Snap, minutesAgo = 0) => threadOp((sp, now) => switchTo(sp, snap, now - Math.max(0, minutesAgo) * 60000, uid("s"), now)),
+    /** Stop: nothing is tracked until the next start. */
+    stop: () => threadOp((sp, now) => stop(sp, now)),
     paint: (snap: Snap, from: number, to: number) => threadOp((sp, now) => paint(sp, snap, from, to, () => uid("s"), now)),
     moveStart: (id: string, to: number) => threadOp((sp, now) => moveStart(sp, id, to, now)),
     moveEnd: (id: string, to: number) => threadOp((sp, now) => moveEnd(sp, id, to, now)),
     split: (id: string, at: number, snap?: Snap) => threadOp((sp, now) => split(sp, id, at, uid("s"), now, snap)),
     relabel: (id: string, snap: Snap) => threadOp((sp) => relabel(sp, id, snap)),
     annotate: (id: string, patch: Partial<Pick<Span, "notes" | "vidya" | "shraddha" | "upanishad">>) => threadOp((sp) => annotate(sp, id, patch)),
-    remove: (id: string) => threadOp((sp) => remove(sp, id)),
+    remove: (id: string, merge = false) => threadOp((sp) => remove(sp, id, merge)),
   },
 
   /** Replace the state with a merged copy from sync: its stamps are kept as they are, not restamped. */
