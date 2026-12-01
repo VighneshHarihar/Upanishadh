@@ -42,41 +42,24 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
   };
 
   const last = tr.points[tr.points.length - 1];
+  const [allAdvice, setAllAdvice] = useState(false);
   return (
     <div>
-      <div className="mb-[14px]"><NowBanner state={state} /></div>
-      <button className="wh-card wh-hub mb-[14px] w-full text-left" onClick={() => onGo("wheel")} aria-label="Open the wheel">
-        <div className="min-w-0">
-          <p className="wh-label m-0">Pūrṇatā · wholeness</p>
-          <div className="mt-1 flex items-baseline gap-2"><span className="num font-serif text-[46px] leading-none">{Math.round(ix.purnata)}</span><span className="text-[13px] text-text-3">/ 100</span></div>
-          <div className="mt-3 space-y-1">
-            {KOSHAS.map((k) => (
-              <div key={k} className="grid grid-cols-[62px_1fr_22px] items-center gap-2 text-[11.5px] text-text-3">
-                <span className="inline-flex items-center gap-1.5"><KDot k={k} size={7} />{KOSHA[k].en}</span>
-                <span className="h-[5px] overflow-hidden rounded bg-surface-3"><i className="block h-full rounded" style={{ width: `${last?.level[k] ?? 0}%`, background: KOSHA[k].color }} /></span>
-                <span className="num text-right">{Math.round(last?.level[k] ?? 0)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="w-[128px] flex-none sm:w-[150px]">{last && <Radar level={last.level} labels={false} size={150} />}</div>
-      </button>
+      <NowBanner state={state} />
 
-      <div className="wh-card">
-        <div className="wh-h">
+      <section className="wh-card" aria-labelledby="practice-h">
+        <div className="wh-h !mb-2">
           <div>
-            <p className="wh-label m-0">Prāṇa · now</p>
-            <h3 className="mt-1">{greet}</h3>
+            <p className="wh-label m-0">Prāṇa · today</p>
+            <h3 id="practice-h" className="mt-1">{greet}</h3>
           </div>
-          <span className="sub num">{doneCount} of {planned} kept today</span>
+          {planned > 0 && <span className="sub num">{doneCount} of {planned} kept</span>}
         </div>
-        <p className="m-0 mb-4 text-[13.5px] text-text-3">
-          What you desire, you resolve; what you resolve, you do; what you do, you become <Cite id="BU_4.4.5" />. Begin a vow on the thread and the time you give it keeps it, or tick it, or keep only its ember on a hard day <Cite id="ChU_6.7.5" />.
-        </p>
+        {planned > 0 && <div className="thread-progress mb-4" aria-hidden><i style={{ width: `${(doneCount / Math.max(1, planned)) * 100}%`, background: "var(--accent)" }} /></div>}
 
         {!vows.length && (
           <div className="wh-empty">
-            <p className="m-0 mb-3">No vows yet. A wheel turns from the hub outwards.</p>
+            <p className="m-0 mb-3">No vows yet. A wheel turns from the hub outwards <Cite id="ChU_7.15.1" />.</p>
             <button className="btn btn-accent" onClick={() => onGo("vows")}>Choose your first vows</button>
           </div>
         )}
@@ -87,100 +70,124 @@ export function NowView({ state, today, ix, tr, onGo }: { state: WheelState; tod
           const full = done.find((d) => !d.ember);
           const doing = act?.vowId === v.id;
           return (
-            <div key={v.id} className="wh-row" data-done={s.keptToday ? "1" : undefined}>
+            <div key={v.id} className="practice" data-done={s.keptToday ? "1" : undefined}>
               <button className="wh-check" aria-pressed={s.keptToday} aria-label={s.keptToday ? `Undo ${v.title}` : `Log ${v.title}`} onClick={() => (s.keptToday ? undo(v.id) : setSheet({ vow: v }))}>
                 {s.keptToday && <IconCheck size={16} />}
               </button>
               <div className="min-w-0 flex-1">
-                <div className="t truncate">{v.keystone && <span className="chip chip-gold mr-2 !text-[11px]" title="Eka-vrata: your one keystone vow (BU 1.5.23)">keystone</span>}{v.title}</div>
-                <div className="s flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="inline-flex items-center gap-1.5"><KDot k={v.kosha} /> {KOSHA[v.kosha].en}</span>
-                  <span title="Tapas: heat of this vow, 0–100 (half-life 7 days)">heat {Math.round(s.heat)}°</span>
+                <div className="t clamp-2">{v.title}</div>
+                <div className="s">
+                  {v.keystone && <span className="text-gold" title="Eka-vrata: your one keystone vow (BU 1.5.23)">keystone</span>}
+                  <span className="inline-flex items-center gap-1.5"><KDot k={v.kosha} size={7} /> {KOSHA[v.kosha].en}</span>
+                  <span title="Tapas: heat of this vow, 0–100 (half-life 7 days)">{Math.round(s.heat)}°</span>
                   {s.streak > 1 && <span>{s.streak}-day thread</span>}
                   {doing && <span className="text-gold">on the thread now</span>}
-                  {done.length > 0 && !doing && <span className="text-accent">{done.some((d) => d.span) ? `kept on the thread, ${done.reduce((a, d) => a + d.minutes, 0)} min` : full ? `×${multiplier(full).toFixed(2)} potency` : "ember kept"}</span>}
+                  {done.length > 0 && !doing && <span className="text-accent">{done.some((d) => d.span) ? `kept on the thread · ${done.reduce((a, d) => a + d.minutes, 0)} min` : full ? `×${multiplier(full).toFixed(2)} potency` : "ember kept"}</span>}
                   {s.fatigue && <span className="text-preyas">fatigue: halve it</span>}
                 </div>
+                {!doing && (v.minutes > 0 || !s.keptToday) && (
+                  <div className="acts">
+                    {v.minutes > 0 && <button className="go" onClick={() => begin(snapOfVow(v))} aria-label={`Begin ${v.title} on the thread`}><IconPlay size={11} /> Begin</button>}
+                    {!s.keptToday && <button onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember only</button>}
+                  </div>
+                )}
               </div>
-              <Moon kala={s.kala} size={26} title={`Mastery ${s.kala}/16 kalās`} />
-              {!doing && v.minutes > 0 && <button className="btn btn-sm btn-ghost btn-icon" onClick={() => begin(snapOfVow(v))} aria-label={`Begin ${v.title} on the thread`} title="Begin it on the thread"><IconPlay size={14} /></button>}
-              {!s.keptToday && !doing && <button className="btn btn-sm btn-ghost !px-2.5" onClick={() => ember(v)} title={`Just the ember: ${v.ember}`}>Ember</button>}
+              <Moon kala={s.kala} size={28} title={`Mastery ${s.kala}/16 kalās`} />
             </div>
           );
         })}
 
         {ints.map((i) => (
-          <div key={i.id} className="wh-row" data-done={i.deedId ? "1" : undefined}>
+          <div key={i.id} className="practice" data-done={i.deedId ? "1" : undefined}>
             <button className="wh-check" aria-pressed={Boolean(i.deedId)} aria-label={i.deedId ? `Undo ${i.title}` : `Done: ${i.title}`} onClick={() => (i.deedId?.startsWith("s:") ? ui.editSpan(i.deedId.slice(2)) : i.deedId ? wheel.removeDeed(i.deedId) : setSheet({ intentionId: i.id, title: i.title, kosha: i.kosha, sphere: i.sphere }))}>
               {i.deedId && <IconCheck size={16} />}
             </button>
             <div className="min-w-0 flex-1">
-              <div className="t truncate">{i.title}</div>
-              <div className="s"><span className="inline-flex items-center gap-1.5"><KDot k={i.kosha} /> {KOSHA[i.kosha].en} · saṅkalpa for today{i.deedId?.startsWith("s:") ? (act?.intentionId === i.id ? " · on the thread now" : " · kept on the thread") : ""}</span></div>
+              <div className="t clamp-2">{i.title}</div>
+              <div className="s"><span className="inline-flex items-center gap-1.5"><KDot k={i.kosha} size={7} /> {KOSHA[i.kosha].en}</span><span>saṅkalpa</span>{i.deedId?.startsWith("s:") && <span className={act?.intentionId === i.id ? "text-gold" : "text-accent"}>{act?.intentionId === i.id ? "on the thread now" : "kept on the thread"}</span>}</div>
+              {!i.deedId && <div className="acts"><button className="go" onClick={() => begin(snapOfIntention(i))}><IconPlay size={11} /> Begin</button></div>}
             </div>
-            {!i.deedId && <button className="btn btn-sm btn-ghost btn-icon" onClick={() => begin(snapOfIntention(i))} aria-label={`Begin ${i.title} on the thread`} title="Begin it on the thread"><IconPlay size={14} /></button>}
-            <button className="btn btn-ghost btn-icon" aria-label="Remove intention" onClick={() => wheel.removeIntention(i.id)}><IconTrash size={15} /></button>
+            <button className="btn btn-ghost btn-icon -mr-1 -mt-1" aria-label={`Remove ${i.title}`} onClick={() => wheel.removeIntention(i.id)}><IconTrash size={15} /></button>
           </div>
         ))}
 
-        <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!newInt.trim()) return; wheel.addIntention({ day: today, title: newInt.trim(), kosha: newK, sphere: KOSHA[newK].sphere }); setNewInt(""); }}>
-          <input className="wh-input min-w-[200px] flex-1" placeholder="Add a saṅkalpa for today…" value={newInt} onChange={(e) => setNewInt(e.target.value)} aria-label="New intention" />
-          <select className="wh-select !w-auto" value={newK} onChange={(e) => setNewK(e.target.value as Kosha)} aria-label="Sheath">
-            {KOSHAS.map((k) => <option key={k} value={k}>{KOSHA[k].en}</option>)}
-          </select>
-          <button className="btn" type="submit"><IconPlus size={15} /> Intend</button>
+        <form className="intend" onSubmit={(e) => { e.preventDefault(); if (!newInt.trim()) return; wheel.addIntention({ day: today, title: newInt.trim(), kosha: newK, sphere: KOSHA[newK].sphere }); setNewInt(""); }}>
+          <input className="wh-input" placeholder="Add a saṅkalpa for today…" value={newInt} onChange={(e) => setNewInt(e.target.value)} aria-label="New intention" />
+          <div className="flex gap-2">
+            <select className="wh-select flex-1" value={newK} onChange={(e) => setNewK(e.target.value as Kosha)} aria-label="Sheath">
+              {KOSHAS.map((k) => <option key={k} value={k}>{KOSHA[k].en}</option>)}
+            </select>
+            <button className="btn flex-none" type="submit" disabled={!newInt.trim()}><IconPlus size={15} /> Intend</button>
+          </div>
         </form>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <button className="btn btn-accent" onClick={() => setSheet({})}><IconPlus size={15} /> Log a deed</button>
-          <span className="text-[12.5px] text-text-3">Something good you did on impulse, or something pleasant you gave in to. Honesty makes the wheel true.</span>
+        <div className="mt-4 border-t border-line pt-4">
+          <button className="btn w-full sm:w-auto" onClick={() => setSheet({})}><IconPlus size={15} /> Log a moment</button>
+          <p className="m-0 mt-2 text-[12.5px] text-text-3">A good act on impulse, or something pleasant you gave in to. Honesty makes the wheel true <Cite id="KaU_1.2.2" />.</p>
         </div>
         {unplanned.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {unplanned.map((d) => (
               <span key={d.id} className={`chip ${d.quality === "preyas" ? "chip-preyas" : ""}`}>
                 <KDot k={d.kosha} /> {d.title}
-                <button className="ml-1 opacity-60 hover:opacity-100" aria-label={`Remove ${d.title}`} onClick={() => wheel.removeDeed(d.id)}>×</button>
+                <button className="-my-2 ml-1 px-1 py-2 opacity-60 hover:opacity-100" aria-label={`Remove ${d.title}`} onClick={() => wheel.removeDeed(d.id)}>×</button>
               </span>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="wh-card">
-        <div className="wh-h"><div><p className="wh-label m-0">Sūtra · the thread</p><h3 className="mt-1">Today's thread</h3></div><Cite id="BU_3.7.2" /></div>
+      <section className="wh-card" aria-labelledby="thread-h">
+        <div className="wh-h"><div><p className="wh-label m-0">Sūtra · the thread</p><h3 id="thread-h" className="mt-1">Today's thread</h3></div><Cite id="BU_3.7.2" /></div>
         {state.spans.length ? <DayThread state={state} day={today} compact /> : <p className="muted m-0 text-[13.5px]">Begin the thread above, and the hours of your day collect here, each one editable.</p>}
-      </div>
+      </section>
 
-      <div className="wh-card">
-        <div className="wh-h"><h3>Your indices</h3><span className="sub">each one is a teaching made measurable</span></div>
-        <div className="wh-stats">
-          <Stat name="Pūrṇatā" value={`${Math.round(ix.purnata)}`} unit="/100" frac={ix.purnata / 100} refs={["TU_2.2"]} desc="Wholeness: geometric mean of the five sheaths." />
-          <Stat name="Sārathi" value={ix.sarathi === null ? "–" : `${Math.round(ix.sarathi)}`} frac={ix.sarathi === null ? null : ix.sarathi / 100} refs={["KaU_1.3.9"]} desc={`Follow-through ${pct(ix.followThrough)}% × your chariot.`} />
-          <Stat name="Dhīra" value={pct(ix.dhira)} unit="%" frac={ix.dhira} refs={["KaU_1.2.2"]} desc="Share of the good over the pleasant, 7 days." />
-          <Stat name="Vidyā·Avidyā" value={ix.balance === null ? "–" : ix.balance.toFixed(2)} frac={ix.balance} refs={["IU_11"]} desc={ix.balance === null ? "Balance of inner and outer." : ix.outer > ix.inner * 1.2 ? "Leaning outer: add inner work." : ix.inner > ix.outer * 1.2 ? "Leaning inner: add outer work." : "Inner and outer together."} />
-          <Stat name="Niṣṭhā" value={pct(ix.nishtha)} unit="%" frac={ix.nishtha} refs={["ChU_7.21.1"]} desc="Steadfastness: days with a good deed, of 21." />
-          <Stat name="Tapas" value={ix.heat === null ? "–" : `${Math.round(ix.heat)}°`} frac={ix.heat === null ? null : ix.heat / 100} refs={["PU_1.2"]} desc="Average heat of your vows." />
-        </div>
-        <Funnel ix={ix} />
-      </div>
-
-      <CheckInCard key={`${today}:${state.checkins[today] ? "saved" : "new"}`} state={state} today={today} />
-
-      <div className="wh-card">
-        <div className="wh-h"><h3>The charioteer's reading</h3><button className="btn btn-sm" onClick={() => onGo("sarathi")}>Ask the AI Sārathi</button></div>
+      <section className="wh-card" aria-labelledby="reading-h">
+        <div className="wh-h"><h3 id="reading-h">The charioteer's reading</h3><button className="btn btn-sm" onClick={() => onGo("sarathi")}>Ask the Sārathi</button></div>
         {advice.length ? (
           <ul className="m-0 list-none space-y-3 p-0">
-            {advice.map((a) => (
+            {advice.slice(0, allAdvice ? 4 : 2).map((a) => (
               <li key={a.id} className="flex gap-3 text-[14.5px] leading-relaxed text-text-2">
-                <span className="mt-2 h-1.5 w-1.5 flex-none rounded-full bg-accent" />
+                <span className="mt-[9px] h-1.5 w-1.5 flex-none rounded-full bg-accent" />
                 <span>{a.text} <Cite id={a.ref} /></span>
               </li>
             ))}
           </ul>
         ) : <p className="muted m-0">Nothing to correct. Keep the thread.</p>}
-        <p className="mb-0 mt-3 text-[12px] text-text-4">These rules run on this device and need no key. The AI Sārathi goes deeper with any model you connect.</p>
-      </div>
+        {advice.length > 2 && <button className="btn btn-sm btn-ghost mt-2" onClick={() => setAllAdvice(!allAdvice)}>{allAdvice ? "Less" : `${advice.length - 2} more`}</button>}
+      </section>
+
+      <button className="wh-card wh-hub w-full text-left" onClick={() => onGo("wheel")} aria-label={`Wholeness ${Math.round(ix.purnata)} of 100. Open the wheel`}>
+        <div className="min-w-0 flex-1">
+          <p className="wh-label m-0">Pūrṇatā · wholeness</p>
+          <div className="mt-1 flex items-baseline gap-2"><span className="num font-serif text-[44px] leading-none">{Math.round(ix.purnata)}</span><span className="text-[13px] text-text-3">/ 100</span></div>
+          <div className="mt-3 space-y-1.5">
+            {KOSHAS.map((k) => (
+              <div key={k} className="grid grid-cols-[64px_1fr_24px] items-center gap-2 text-[12px] text-text-3">
+                <span className="inline-flex items-center gap-1.5"><KDot k={k} size={7} />{KOSHA[k].en}</span>
+                <span className="h-[6px] overflow-hidden rounded bg-surface-3"><i className="block h-full rounded" style={{ width: `${last?.level[k] ?? 0}%`, background: KOSHA[k].color }} /></span>
+                <span className="num text-right">{Math.round(last?.level[k] ?? 0)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="hidden w-[140px] flex-none min-[400px]:block">{last && <Radar level={last.level} labels={false} size={150} />}</div>
+      </button>
+
+      <details className="wh-card disclose">
+        <summary><span><span className="wh-label block">Each a teaching made measurable</span><span className="mt-1 block font-serif text-[19px] text-text">Your indices</span></span></summary>
+        <div className="wh-stats mt-3">
+          <Stat name="Sārathi" value={ix.sarathi === null ? "–" : `${Math.round(ix.sarathi)}`} frac={ix.sarathi === null ? null : ix.sarathi / 100} refs={["KaU_1.3.9"]} desc={`Follow-through ${pct(ix.followThrough)}% × your chariot.`} />
+          <Stat name="Dhīra" value={pct(ix.dhira)} unit="%" frac={ix.dhira} refs={["KaU_1.2.2"]} desc="The good over the pleasant, 7 days." />
+          <Stat name="Vidyā·Avidyā" value={ix.balance === null ? "–" : ix.balance.toFixed(2)} frac={ix.balance} refs={["IU_11"]} desc={ix.balance === null ? "Inner and outer." : ix.outer > ix.inner * 1.2 ? "Leaning outer: add inner." : ix.inner > ix.outer * 1.2 ? "Leaning inner: add outer." : "Inner and outer together."} />
+          <Stat name="Niṣṭhā" value={pct(ix.nishtha)} unit="%" frac={ix.nishtha} refs={["ChU_7.21.1"]} desc="Days with a good deed, of 21." />
+          <Stat name="Tapas" value={ix.heat === null ? "–" : `${Math.round(ix.heat)}°`} frac={ix.heat === null ? null : ix.heat / 100} refs={["PU_1.2"]} desc="Average heat of your vows." />
+          <Stat name="Pūrṇatā" value={`${Math.round(ix.purnata)}`} unit="/100" frac={ix.purnata / 100} refs={["TU_2.2"]} desc="Geometric mean of the sheaths." />
+        </div>
+        <Funnel ix={ix} />
+      </details>
+
+      <CheckInCard key={`${today}:${state.checkins[today] ? "saved" : "new"}`} state={state} today={today} />
 
       <DeedSheet key={sheet ? JSON.stringify(sheet) : "x"} open={Boolean(sheet)} onClose={() => setSheet(null)} today={today} preset={sheet ?? {}} />
     </div>
@@ -285,6 +292,15 @@ function CheckInCard({ state, today }: { state: WheelState; today: string }) {
   const [dirty, setDirty] = useState(false);
   const set = (p: Partial<CheckIn>) => { setC({ ...c, ...p }); setDirty(true); };
   const g = gunaAdvice(c);
+  const [open, setOpen] = useState(!saved && new Date().getHours() >= 18);
+  if (!open)
+    return (
+      <button className="wh-card flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen(true)} aria-expanded={false}>
+        <span><span className="wh-label block">Evening · two minutes</span><span className="mt-1 block font-serif text-[19px]">Check-in</span>
+          <span className="mt-0.5 block text-[12.5px] text-text-3">{saved ? `Saved · sattva ${Math.round(saved.sattva)}, sleep ${saved.sleep} h` : "Guṇas, the chariot, sleep, intake, the three Da's, the witness"}</span></span>
+        <span className="btn btn-sm flex-none">{saved ? "Edit" : "Begin"}</span>
+      </button>
+    );
   return (
     <div className="wh-card">
       <div className="wh-h"><h3>Evening check-in</h3><span className="sub">{saved ? (dirty ? "unsaved changes" : "saved for today") : "two minutes, once a day"}</span></div>
@@ -319,7 +335,7 @@ function CheckInCard({ state, today }: { state: WheelState; today: string }) {
             </div>
           </div>
           <label className="wh-field"><span>The watching bird: one sentence about today, seen from outside <Cite id="MuU_3.1.1" /></span><input className="wh-input" value={c.witness} onChange={(e) => set({ witness: e.target.value })} placeholder="e.g. Noticed the urge to scroll, and let it pass." /></label>
-          <div className="flex justify-end"><button className="btn btn-accent" onClick={() => { wheel.setCheckIn({ ...c, ...normalizeGuna(c.sattva, c.rajas, c.tamas), day: today }); setDirty(false); }}>{saved ? "Update check-in" : "Save check-in"}</button></div>
+          <div className="flex justify-end"><button className="btn btn-accent" onClick={() => { wheel.setCheckIn({ ...c, ...normalizeGuna(c.sattva, c.rajas, c.tamas), day: today }); setDirty(false); setOpen(false); haptic(18); }}>{saved ? "Update check-in" : "Save check-in"}</button></div>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // A deterministic sample wheel: 84 days of a plausible life, so a first visit shows every view alive. The last ten
 // days are also lived on the thread (continuous time): the timed vows are done as spans there rather than ticked.
-import { DEFAULT_ACTIVITIES, type Kosha } from "./canon.ts";
+import { DEFAULT_ACTIVITIES, DEFAULT_FOCUSES, type Kosha } from "./canon.ts";
 import { addDays, dayStartMs, rng, sleepMinutes, type CheckIn, type Deed, type Span, type Vow, type WheelState, type Aim, type Intention } from "./engine.ts";
 import { snapOfActivity, snapOfVow, type Snap } from "./thread.ts";
 
@@ -102,13 +102,13 @@ export function sampleState(today: string, seed = 108, now: number = dayStartMs(
     const m = sleepMinutes(spans, day, now);
     if (m > 0) checkins[day] = { ...checkins[day], sleep: Math.round((m / 60) * 2) / 2 };
   }
-  return { v: 1, profile: { birthYear: new Date().getFullYear() - 31, lifespan: 116, onboarded: true }, vows, deeds, intentions, checkins, aims, reviews: [], activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })), spans };
+  return { v: 1, profile: { birthYear: new Date().getFullYear() - 31, lifespan: 116, onboarded: true }, vows, deeds, intentions, checkins, aims, reviews: [], activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })), focuses: DEFAULT_FOCUSES.map((f) => ({ ...f })), spans };
 }
 
 /** Ten days of continuous time, from 11 pm the night before, up to `now` (the last span stays open). */
 function sampleThread(today: string, vows: Vow[], seed: number, now: number): Span[] {
   const r = rng(seed + 1);
-  const A = new Map(DEFAULT_ACTIVITIES.map((a) => [a.id, snapOfActivity(a)]));
+  const A = new Map(DEFAULT_ACTIVITIES.map((a) => [a.id, snapOfActivity(a, DEFAULT_FOCUSES)]));
   const V = new Map(vows.map((v) => [v.id, snapOfVow(v)]));
   const a = (id: string) => A.get(id)!;
   const spans: Span[] = [];
@@ -155,6 +155,8 @@ function sampleThread(today: string, vows: Vow[], seed: number, now: number): Sp
       put(a(r() < 0.5 ? "k-motion" : "k-art"), between(60, 150));
       put(a("k-eat"), between(40, 60));
       put(a("k-friends"), between(90, 180));
+      // a phone-free afternoon: the thread was stopped, and those hours stay untracked
+      if (!open && r() < 0.7) t = Math.min(t + Math.round(between(60, 150)) * 60000, now - 60000);
       put(a("k-play"), between(30, 70));
     }
     if (r() < 0.6) vow("v-move", 1, 30);

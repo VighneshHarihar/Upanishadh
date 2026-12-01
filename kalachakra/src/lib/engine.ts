@@ -1,7 +1,7 @@
 // The Wheel's engine: pure, deterministic math that turns the teachings in ./canon.ts into numbers.
 // No browser APIs here, so it is unit-tested directly (tests/wheel.test.ts).
-import { KOSHAS, type Kosha, type Boon, type BranchId, SAVANA, type Activity, type TimeQuality } from "./canon.ts";
-export type { Activity, TimeQuality } from "./canon.ts";
+import { KOSHAS, type Kosha, type Boon, type BranchId, SAVANA, type Activity, type Focus, type TimeQuality } from "./canon.ts";
+export type { Activity, Focus, TimeQuality } from "./canon.ts";
 
 // ── data model ─────────────────────────────────────────────────────────────────────────────────────
 export type Sphere = "outer" | "inner";
@@ -44,8 +44,9 @@ export interface Deed {
   span?: string;
 }
 /**
- * A span of the thread (sūtra, BU 3.7.2): one stretch of continuous time spent on one thing. The thread is
- * continuous: each span ends exactly where the next begins, and only the last may still be open (end = null).
+ * A span of the thread (sūtra, BU 3.7.2): one stretch of continuous time spent on one thing. Spans never overlap:
+ * switching ends one exactly where the next begins; stopping leaves the time until the next start untracked.
+ * Only the last span may still be open (end = null).
  * Title, sheath and quality are a snapshot taken when the span began, so renaming an activity never rewrites history.
  */
 export interface Span {
@@ -65,6 +66,9 @@ export interface Span {
   /** Its measure in minutes, copied from the activity or vow. */
   target?: number;
   rest?: boolean;
+  /** Its focus (lakṣya) when it began: the id, and the name as it was then. */
+  focusId?: string;
+  focus?: string;
   notes?: string;
   vidya?: boolean;
   shraddha?: boolean;
@@ -132,12 +136,14 @@ export interface WheelState {
   reviews: Review[];
   /** The activities a day's hours go to (kriyā), besides the vows. */
   activities: Activity[];
+  /** Focus labels (lakṣya): what an activity is for. */
+  focuses: Focus[];
   /** The thread: continuous spans of time, ordered by start. */
   spans: Span[];
   /** Change stamps per record key ("v:<id>", "d:<id>", "c:<day>", "profile", …), for merging across devices. */
   stamps?: Record<string, Stamp>;
 }
-export const EMPTY_STATE: WheelState = { v: 1, profile: { lifespan: 116, onboarded: false }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [], activities: [], spans: [] };
+export const EMPTY_STATE: WheelState = { v: 1, profile: { lifespan: 116, onboarded: false }, vows: [], deeds: [], intentions: [], checkins: {}, aims: [], reviews: [], activities: [], focuses: [], spans: [] };
 
 // ── constants (see canon formulas) ──────────────────────────────────────────────────────────────────
 export const TAU = 21; // impressions fade (days)
@@ -283,6 +289,10 @@ export interface Ledger {
   quality: Record<TimeQuality, number>;
   sheath: Record<Kosha, Record<TimeQuality, number>>;
   rows: LedgerRow[];
+  /** Minutes per focus (key "" = no focus). */
+  focus: Map<string, number>;
+  /** Minutes in the window, after the thread began and before now, that no span holds (the thread was stopped). */
+  untracked: number;
   /** Mean minutes of sleep per night that has any, and the number of such nights. */
   sleep: { mean: number | null; nights: number };
   /** Share of the good over the good and the pleasant, by time. */
@@ -296,12 +306,14 @@ export function ledger(s: Pick<WheelState, "spans" | "activities">, lo: number, 
   let total = 0;
   const acts = new Map((s.activities ?? []).map((a) => [a.id, a]));
   const spans = s.spans ?? [];
+  const focus = new Map<string, number>();
   for (const p of pieces(spans, lo, Math.min(hi, now), now)) {
     const m = (p.to - p.from) / 60000;
     const sp = p.span;
     total += m;
     quality[sp.quality] += m;
     sheath[sp.kosha][sp.quality] += m;
+    focus.set(sp.focusId ?? "", (focus.get(sp.focusId ?? "") ?? 0) + m);
     days.add(p.day);
     const key = sp.vowId ? `v:${sp.vowId}` : sp.activityId ? `k:${sp.activityId}` : `t:${sp.title}`;
     const a = sp.activityId ? acts.get(sp.activityId) : undefined;
@@ -321,8 +333,11 @@ export function ledger(s: Pick<WheelState, "spans" | "activities">, lo: number, 
     if (m > 0) { nights++; slept += m; }
   }
   const sp = quality.shreyas + quality.preyas;
+  const from = Math.max(lo, spans[0]?.start ?? Infinity);
+  const to = Math.min(hi, now);
+  const untracked = to > from ? Math.max(0, (to - from) / 60000 - total) : 0;
   return {
-    lo, hi, days: days.size, total, quality, sheath,
+    lo, hi, days: days.size, total, quality, sheath, focus, untracked,
     rows: [...rows.values()].sort((a, b) => b.minutes - a.minutes || a.title.localeCompare(b.title)),
     sleep: { mean: nights ? slept / nights : null, nights }, dhira: sp > 0 ? quality.shreyas / sp : null,
   };
@@ -915,12 +930,14 @@ export function threadSummary(s: WheelState, today: string, now: number = Date.n
   const lines: string[] = ["The thread (continuous time log; every minute belongs to one span; good / sustaining / pleasant):"];
   const end = Math.min(now, dayStartMs(addDays(today, 1)));
   const act = activeSpan(s);
-  if (act && dayOfMs(now) === today) lines.push(`- Now: “${act.title}” (${KOSHA_NAME[act.kosha]}, ${act.quality}) for ${Math.round((now - act.start) / 60000)} min${act.target ? ` of a ${act.target}-min measure` : ""}.`);
+  if (act && dayOfMs(now) === today) lines.push(`- Now: “${act.title}” (${KOSHA_NAME[act.kosha]}, ${act.quality}${act.focus ? `, focus ${act.focus}` : ""}) for ${Math.round((now - act.start) / 60000)} min${act.target ? ` of a ${act.target}-min measure` : ""}.`);
+  else if (!act && spans.at(-1)?.end) lines.push(`- The thread is stopped (untracked) since ${new Date(spans.at(-1)!.end!).toISOString()}.`);
   const day = ledger(s, dayStartMs(today), end, now);
   if (day.total > 0) lines.push(`- Today so far: ${hrs(day.total)} accounted (good ${hrs(day.quality.shreyas)}, sustaining ${hrs(day.quality.sustain)}, pleasant ${hrs(day.quality.preyas)}); ${KOSHAS.filter((k) => Object.values(day.sheath[k]).some((x) => x > 0)).map((k) => `${KOSHA_NAME[k]} ${hrs(day.sheath[k].shreyas + day.sheath[k].sustain + day.sheath[k].preyas)}`).join(", ")}.`);
   const wk = ledger(s, dayStartMs(addDays(today, -6)), end, now);
   if (wk.days) {
     lines.push(`- Last 7 days, per day: good ${hrs(wk.quality.shreyas / wk.days)}, sustaining ${hrs(wk.quality.sustain / wk.days)}, pleasant ${hrs(wk.quality.preyas / wk.days)}; Dhīra by time ${wk.dhira === null ? "n/a" : `${Math.round(wk.dhira * 100)}%`}; sleep ${wk.sleep.mean === null ? "not tracked" : `${hrs(wk.sleep.mean)} a night`}.`);
+    if (wk.untracked > 60) lines.push(`- Untracked (thread stopped): ${hrs(wk.untracked / wk.days)} a day.`);
     lines.push(`- Top activities (7 days, per day vs measure): ${wk.rows.slice(0, 8).map((r) => `${r.title} ${Math.round(r.minutes / wk.days)} min${r.target ? `/${r.target}` : ""} (${r.quality})`).join("; ")}.`);
   }
   return lines;

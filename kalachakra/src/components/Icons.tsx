@@ -77,3 +77,5 @@ export const IconSwitch = ({ size, className }: P) => (<svg {...base(size)} clas
 export const IconThread = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M2 12c3-4 5 4 8 0s5 4 8 0 3-1 4-1" /><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="14" cy="12" r="1.6" fill="currentColor" stroke="none" /></svg>);
 export const IconEdit = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>);
 export const IconBell = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>);
+export const IconStop = ({ size, className }: P) => (<svg {...base(size)} className={className}><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none" /></svg>);
+export const IconTag = ({ size, className }: P) => (<svg {...base(size)} className={className}><path d="M3 12V4h8l9 9-8 8z" /><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor" stroke="none" /></svg>);
